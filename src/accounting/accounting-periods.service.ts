@@ -14,6 +14,16 @@ import {
   ACCOUNTING_PERIOD_SAFE_SELECT,
   toSafeAccountingPeriod,
 } from './mappers/accounting-period.mapper';
+import {
+  AccountingBusinessConflictException,
+  FiscalYearClosedException,
+} from './accounting-errors';
+import {
+  AccountingCloseChecklistService,
+  CloseChecklist,
+} from './accounting-close-checklist.service';
+import { canManageAccounting } from './accounting-roles';
+import { FieldBadRequestException } from '../common/errors/error-contract';
 import { AccountingPeriodStatusActionInput } from './types/accounting-period-status-action.input';
 import { CreateAccountingPeriodInput } from './types/create-accounting-period.input';
 import { ListAccountingPeriodsQuery } from './types/list-accounting-periods.query';
@@ -47,9 +57,9 @@ function assertCanReadPeriods(requesterRole: RoleName): void {
   }
 }
 
-/** Único rol autorizado a administrar periodos (A2.1: "ADMIN manages periods"). */
+/** R6 (D8): ADMIN y ACCOUNTANT administran periodos; MANAGEMENT solo lee. */
 function assertCanMutatePeriods(requesterRole: RoleName): void {
-  if (requesterRole !== RoleName.ADMIN) {
+  if (!canManageAccounting(requesterRole)) {
     throw new ForbiddenException(
       'No tiene permisos para administrar periodos contables',
     );
@@ -74,6 +84,7 @@ export class AccountingPeriodsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly checklist: AccountingCloseChecklistService,
   ) {}
 
   async listPeriods(
@@ -161,6 +172,29 @@ export class AccountingPeriodsService {
         );
       }
 
+      const fiscal = await tx.fiscalYear.findUnique({
+        where: { year: input.year },
+        select: { status: true, origin: true },
+      });
+      if (fiscal?.status === 'CLOSED') {
+        throw new FiscalYearClosedException(input.year);
+      }
+      const lastClosed = await tx.accountingPeriod.findFirst({
+        where: { status: AccountingPeriodStatus.CLOSED },
+        orderBy: [{ year: 'desc' }, { month: 'desc' }],
+        select: { year: true, month: true },
+      });
+      if (
+        fiscal?.origin !== 'ONBOARDING' &&
+        lastClosed !== null &&
+        input.year * 12 + input.month < lastClosed.year * 12 + lastClosed.month
+      ) {
+        throw new AccountingBusinessConflictException(
+          'No se puede abrir un periodo anterior al último periodo cerrado.',
+          'PERIOD_ORDER_VIOLATION',
+        );
+      }
+
       const created = await tx.accountingPeriod.create({
         data: { year: input.year, month: input.month },
         select: ACCOUNTING_PERIOD_SAFE_SELECT,
@@ -178,18 +212,46 @@ export class AccountingPeriodsService {
         client: tx,
       });
 
+      await tx.accountingPeriodEvent.create({
+        data: {
+          periodId: created.id,
+          type: 'OPENED',
+          userId: input.actorUserId,
+        },
+      });
+
       return toSafeAccountingPeriod(created);
     });
   }
 
   /**
-   * Cierra un periodo OPEN (A2.1/A2.6). A partir del commit de esta
-   * transacción, ningún posteo nuevo puede entrar a este periodo:
-   * AccountingEngine.resolvePeriodAndAssignNumber() hace su propio UPDATE
-   * condicionado a status='OPEN' sobre esta misma fila, así que cualquier
-   * transacción de posteo que ya tuviera el lock de esta fila en vuelo
-   * termina (confirma o revierte) antes de que este UPDATE pueda
-   * proceder — nunca al revés.
+   * Checklist de cierre mensual (informativo): bloqueantes y advertencias.
+   * Se vuelve a evaluar, bajo lock, al cerrar.
+   */
+  async getCloseChecklist(
+    periodId: string,
+    requesterRole: RoleName,
+  ): Promise<CloseChecklist & { periodId: string }> {
+    assertCanReadPeriods(requesterRole);
+    const period = await this.prisma.accountingPeriod.findUnique({
+      where: { id: periodId },
+      select: { id: true },
+    });
+    if (period === null) {
+      throw new NotFoundException('Periodo contable no encontrado');
+    }
+    const checklist = await this.prisma.$transaction(
+      (tx) => this.checklist.forPeriod(tx, periodId),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    return { periodId, ...checklist };
+  }
+
+  /**
+   * Cierra un periodo OPEN (A2.1/A2.6). R6: cronológico (D5), con checklist
+   * evaluado bajo lock y confirmación explícita de advertencias; diciembre
+   * se cierra únicamente con el cierre anual (X1). Orden de locks global:
+   * ejercicio (FOR SHARE) -> periodo.
    */
   async closePeriod(
     input: AccountingPeriodStatusActionInput,
@@ -197,15 +259,31 @@ export class AccountingPeriodsService {
     assertCanMutatePeriods(input.requesterRole);
 
     return this.prisma.$transaction(async (tx) => {
-      const period = await tx.accountingPeriod.findUnique({
-        where: { id: input.periodId },
-        select: ACCOUNTING_PERIOD_SAFE_SELECT,
-      });
-      if (period === null) {
-        throw new NotFoundException('Periodo contable no encontrado');
-      }
+      const period = await this.lockPeriod(tx, input.periodId);
       if (period.status === AccountingPeriodStatus.CLOSED) {
         throw new ConflictException('El periodo contable ya está cerrado');
+      }
+      if (period.month === 12) {
+        throw new AccountingBusinessConflictException(
+          'Diciembre se cierra mediante el cierre anual del ejercicio (POST /accounting/fiscal-years/:id/close).',
+          'USE_ANNUAL_CLOSE',
+        );
+      }
+
+      const checklist = await this.checklist.forPeriod(tx, input.periodId);
+      if (!checklist.canClose) {
+        throw new AccountingBusinessConflictException(
+          'El periodo no puede cerrarse: hay bloqueantes pendientes.',
+          'CLOSE_CHECKLIST_BLOCKED',
+          { blockers: checklist.blockers, warnings: checklist.warnings },
+        );
+      }
+      if (checklist.warnings.length > 0 && input.acknowledgeWarnings !== true) {
+        throw new AccountingBusinessConflictException(
+          'El periodo tiene advertencias que deben confirmarse (acknowledgeWarnings=true).',
+          'CLOSE_CHECKLIST_WARNINGS_UNACKNOWLEDGED',
+          { blockers: [], warnings: checklist.warnings },
+        );
       }
 
       const closedAt = new Date();
@@ -217,6 +295,17 @@ export class AccountingPeriodsService {
           closedByUserId: input.actorUserId,
         },
         select: ACCOUNTING_PERIOD_SAFE_SELECT,
+      });
+      await tx.accountingPeriodEvent.create({
+        data: {
+          periodId: input.periodId,
+          type: 'CLOSED',
+          reason: input.reason ?? null,
+          checklist: JSON.parse(
+            JSON.stringify(checklist),
+          ) as Prisma.InputJsonValue,
+          userId: input.actorUserId,
+        },
       });
 
       await this.auditService.record({
@@ -236,27 +325,45 @@ export class AccountingPeriodsService {
   }
 
   /**
-   * Reabre un periodo CLOSED (A2.1/A2.6): SIEMPRE una acción explícita y
-   * auditada de ADMIN — AccountingEngine nunca reabre un periodo por sí
-   * mismo bajo ninguna circunstancia. closedAt/closedByUserId del cierre
-   * anterior se conservan sin cambios (evidencia histórica de ESE cierre);
-   * solo reopenedAt/reopenedByUserId se actualizan.
+   * Reabre un periodo CLOSED. R6 (D9): motivo obligatorio; solo con el
+   * ejercicio OPEN y en orden inverso (ningún periodo posterior CLOSED).
    */
   async reopenPeriod(
     input: AccountingPeriodStatusActionInput,
   ): Promise<SafeAccountingPeriod> {
     assertCanMutatePeriods(input.requesterRole);
+    const reason = input.reason?.trim() ?? '';
+    if (reason.length === 0) {
+      throw new FieldBadRequestException({
+        message: 'El motivo de la reapertura es obligatorio',
+        code: 'REASON_REQUIRED',
+        field: 'reason',
+        type: 'REQUIRED',
+      });
+    }
 
     return this.prisma.$transaction(async (tx) => {
-      const period = await tx.accountingPeriod.findUnique({
-        where: { id: input.periodId },
-        select: ACCOUNTING_PERIOD_SAFE_SELECT,
-      });
-      if (period === null) {
-        throw new NotFoundException('Periodo contable no encontrado');
-      }
+      const period = await this.lockPeriod(tx, input.periodId);
       if (period.status === AccountingPeriodStatus.OPEN) {
         throw new ConflictException('El periodo contable ya está abierto');
+      }
+      if (period.fiscalYearStatus === 'CLOSED') {
+        throw new FiscalYearClosedException(period.year);
+      }
+      const later = await tx.accountingPeriod.count({
+        where: {
+          status: AccountingPeriodStatus.CLOSED,
+          OR: [
+            { year: { gt: period.year } },
+            { year: period.year, month: { gt: period.month } },
+          ],
+        },
+      });
+      if (later > 0) {
+        throw new AccountingBusinessConflictException(
+          'Los periodos se reabren en orden cronológico inverso: existen periodos posteriores cerrados.',
+          'PERIOD_ORDER_VIOLATION',
+        );
       }
 
       const reopenedAt = new Date();
@@ -269,6 +376,14 @@ export class AccountingPeriodsService {
         },
         select: ACCOUNTING_PERIOD_SAFE_SELECT,
       });
+      await tx.accountingPeriodEvent.create({
+        data: {
+          periodId: input.periodId,
+          type: 'REOPENED',
+          reason,
+          userId: input.actorUserId,
+        },
+      });
 
       await this.auditService.record({
         userId: input.actorUserId,
@@ -277,13 +392,76 @@ export class AccountingPeriodsService {
         entityType: AUDIT_ENTITY_TYPE,
         entityId: updated.id,
         description: `Periodo contable ${periodLabel(period.year, period.month)} reabierto`,
-        metadata: { year: period.year, month: period.month },
+        metadata: { year: period.year, month: period.month, reason },
         ipAddress: input.ipAddress ?? null,
         client: tx,
       });
 
       return toSafeAccountingPeriod(updated);
     });
+  }
+
+  /** Historial de cierres y reaperturas de un periodo. */
+  async listEvents(
+    periodId: string,
+    requesterRole: RoleName,
+  ): Promise<
+    {
+      id: string;
+      type: string;
+      reason: string | null;
+      userId: string;
+      createdAt: Date;
+    }[]
+  > {
+    assertCanReadPeriods(requesterRole);
+    const rows = await this.prisma.accountingPeriodEvent.findMany({
+      where: { periodId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        type: true,
+        reason: true,
+        userId: true,
+        createdAt: true,
+      },
+    });
+    return rows;
+  }
+
+  /**
+   * Bloquea ejercicio (FOR SHARE) y luego periodo (FOR UPDATE): orden global
+   * ejercicio -> periodo, serializable contra posteos y cierre anual.
+   */
+  private async lockPeriod(
+    tx: Prisma.TransactionClient,
+    periodId: string,
+  ): Promise<{
+    id: string;
+    year: number;
+    month: number;
+    status: AccountingPeriodStatus;
+    fiscalYearStatus: string | null;
+  }> {
+    const fy = await tx.$queryRaw<{ status: string }[]>(Prisma.sql`
+      SELECT fy.status::text AS status FROM accounting_periods p
+      JOIN fiscal_years fy ON fy.id = p.fiscal_year_id
+      WHERE p.id = ${periodId}::uuid FOR SHARE OF fy`);
+    const rows = await tx.$queryRaw<
+      {
+        id: string;
+        year: number;
+        month: number;
+        status: AccountingPeriodStatus;
+      }[]
+    >(Prisma.sql`
+      SELECT id, year, month, status FROM accounting_periods
+      WHERE id = ${periodId}::uuid FOR UPDATE`);
+    const row = rows[0];
+    if (row === undefined) {
+      throw new NotFoundException('Periodo contable no encontrado');
+    }
+    return { ...row, fiscalYearStatus: fy[0]?.status ?? null };
   }
 
   private assertValidYearMonth(year: number, month: number): void {

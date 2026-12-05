@@ -1,8 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AccountType } from '@prisma/client';
+import {
+  AccountCashFlowCategory,
+  AccountStatementSection,
+  AccountType,
+} from '@prisma/client';
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsOptional,
   IsUUID,
   MaxLength,
@@ -51,4 +56,27 @@ export class CreateAccountDto {
   @IsOptional()
   @IsBoolean()
   isPostable?: boolean;
+
+  @ApiPropertyOptional({
+    enum: ['DEBIT', 'CREDIT'],
+    description:
+      'Naturaleza contable explícita (una correctora puede ser contraria a la habitual de su tipo).',
+  })
+  @IsOptional()
+  @IsIn(['DEBIT', 'CREDIT'])
+  normalBalance?: 'DEBIT' | 'CREDIT';
+
+  @ApiPropertyOptional({
+    enum: AccountStatementSection,
+    description:
+      'Sección del estado financiero. Obligatoria en cuentas postables nuevas.',
+  })
+  @IsOptional()
+  @IsEnum(AccountStatementSection)
+  statementSection?: AccountStatementSection;
+
+  @ApiPropertyOptional({ enum: AccountCashFlowCategory })
+  @IsOptional()
+  @IsEnum(AccountCashFlowCategory)
+  cashFlowCategory?: AccountCashFlowCategory;
 }

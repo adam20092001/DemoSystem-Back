@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import request from 'supertest';
+import { defaultSectionForType } from './helpers/accounting-history';
 import { App } from 'supertest/types';
 import { businessToday } from '../src/common/date/business-date';
 import {
@@ -187,18 +188,18 @@ describe('Accounting Reports — Fase A3 (e2e)', () => {
         periodId,
         journalNumber,
         createdByUserId: adminId,
+        // R6: el asiento se construye de una vez (líneas incluidas) y declara
+        // su número de líneas; no admite líneas posteriores.
+        lineCount: opts.lines.length,
+        lines: {
+          create: opts.lines.map((line) => ({
+            accountId: line.accountId,
+            debitAmount: new Prisma.Decimal(line.debit),
+            creditAmount: new Prisma.Decimal(line.credit),
+          })),
+        },
       },
     });
-    for (const line of opts.lines) {
-      await prisma.accountingEntryLine.create({
-        data: {
-          entryId: entry.id,
-          accountId: line.accountId,
-          debitAmount: new Prisma.Decimal(line.debit),
-          creditAmount: new Prisma.Decimal(line.credit),
-        },
-      });
-    }
     createdEntryIds.push(entry.id);
     return entry.id;
   }
@@ -213,7 +214,10 @@ describe('Accounting Reports — Fase A3 (e2e)', () => {
     const response = await request(app.getHttpServer())
       .post('/api/v1/chart-of-accounts')
       .set('Cookie', adminCookie)
-      .send(body);
+      .send({
+        ...body,
+        statementSection: defaultSectionForType(body.type),
+      });
     if (response.status !== 201) {
       throw new Error(
         `No se pudo crear la cuenta fixture ${body.code}: ${JSON.stringify(response.body)}`,
@@ -608,10 +612,13 @@ describe('Accounting Reports — Fase A3 (e2e)', () => {
       const janPeriod = await prisma.accountingPeriod.findUniqueOrThrow({
         where: { year_month: JAN },
       });
-      const close = await request(app.getHttpServer())
-        .post(`/api/v1/accounting/periods/${janPeriod.id}/close`)
-        .set('Cookie', adminCookie);
-      expect(close.status).toBe(200);
+      // R6: el cierre mensual exige orden cronológico y checklist; este caso
+      // prueba que un periodo CERRADO no oculta historial, así que se fija el
+      // estado como fixture (el flujo de cierre se prueba en otras suites).
+      await prisma.accountingPeriod.update({
+        where: { id: janPeriod.id },
+        data: { status: 'CLOSED', closedAt: new Date() },
+      });
 
       try {
         const response = await getJournal(adminCookie, {
@@ -623,10 +630,10 @@ describe('Accounting Reports — Fase A3 (e2e)', () => {
         const own = body.data.filter((e) => createdEntryIds.includes(e.id));
         expect(own).toHaveLength(3);
       } finally {
-        const reopen = await request(app.getHttpServer())
-          .post(`/api/v1/accounting/periods/${janPeriod.id}/reopen`)
-          .set('Cookie', adminCookie);
-        expect(reopen.status).toBe(200);
+        await prisma.accountingPeriod.update({
+          where: { id: janPeriod.id },
+          data: { status: 'OPEN' },
+        });
       }
     });
 
@@ -881,7 +888,7 @@ describe('Accounting Reports — Fase A3 (e2e)', () => {
           `/api/v1/chart-of-accounts/system-keys/${AccountingSystemKey.DISCOUNTS}`,
         )
         .set('Cookie', adminCookie)
-        .send({ accountId: tempAccountId });
+        .send({ reason: 'Fixture e2e R6', accountId: tempAccountId });
       expect(reassignToTemp.status).toBe(200);
 
       try {
@@ -901,7 +908,7 @@ describe('Accounting Reports — Fase A3 (e2e)', () => {
             `/api/v1/chart-of-accounts/system-keys/${AccountingSystemKey.DISCOUNTS}`,
           )
           .set('Cookie', adminCookie)
-          .send({ accountId: originalHolder.id });
+          .send({ reason: 'Fixture e2e R6', accountId: originalHolder.id });
         expect(reassignBack.status).toBe(200);
       }
 

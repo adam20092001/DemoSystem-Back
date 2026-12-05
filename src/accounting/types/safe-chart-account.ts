@@ -1,4 +1,7 @@
 import {
+  AccountCashFlowCategory,
+  AccountOrigin,
+  AccountStatementSection,
   AccountStatus,
   AccountType,
   AccountingSystemKey,
@@ -25,7 +28,13 @@ export interface SafeChartAccount {
   level: number;
   isPostable: boolean;
   status: AccountStatus;
+  /** R6: persistida (explícita). */
   normalBalance: NormalBalance;
+  statementSection: AccountStatementSection | null;
+  cashFlowCategory: AccountCashFlowCategory | null;
+  origin: AccountOrigin;
+  catalogVersion: string | null;
+  legacyCode: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

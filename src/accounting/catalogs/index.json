@@ -1,0 +1,9 @@
+{
+  "catalogs": [
+    {
+      "version": "PCGE-2019-L3",
+      "file": "pcge-2019-l3.json",
+      "sha256": "8a33d158b0faf698a559c84e2826a6f4b9d4dfb784c4ecd18c17c30392207a0c"
+    }
+  ]
+}

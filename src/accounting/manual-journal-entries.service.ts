@@ -108,6 +108,7 @@ interface LockedDraftRow {
   id: string;
   status: ManualJournalDraftStatus;
   postedEntryId: string | null;
+  entryKind: string;
 }
 
 /**
@@ -205,6 +206,7 @@ export class ManualJournalEntriesService {
     const lines = input.lines ?? [];
 
     return this.prisma.$transaction(async (tx) => {
+      await this.assertRelatedEntryExists(tx, input.relatedEntryId);
       await this.assertAccountsExist(
         tx,
         lines.map((line) => line.accountId),
@@ -218,6 +220,8 @@ export class ManualJournalEntriesService {
         data: {
           accountingDate,
           description,
+          entryKind: input.entryKind ?? 'STANDARD',
+          relatedEntryId: input.relatedEntryId ?? null,
           createdByUserId: input.actorUserId,
           lines: {
             create: parsedLines.map((line) => ({
@@ -266,6 +270,8 @@ export class ManualJournalEntriesService {
     const hasAnyField =
       input.accountingDate !== undefined ||
       input.description !== undefined ||
+      input.entryKind !== undefined ||
+      input.relatedEntryId !== undefined ||
       input.lines !== undefined;
     if (!hasAnyField) {
       throw new BadRequestException(
@@ -291,6 +297,23 @@ export class ManualJournalEntriesService {
       if (input.description !== undefined) {
         data.description = normalizeDescription(input.description);
         changedFields.push('description');
+      }
+      if (input.entryKind !== undefined) {
+        if (locked.entryKind === 'OPENING') {
+          throw new ConflictException(
+            'El borrador de apertura solo se gestiona desde el flujo de saldos iniciales',
+          );
+        }
+        data.entryKind = input.entryKind;
+        changedFields.push('entryKind');
+      }
+      if (input.relatedEntryId !== undefined) {
+        await this.assertRelatedEntryExists(
+          tx,
+          input.relatedEntryId ?? undefined,
+        );
+        data.relatedEntryId = input.relatedEntryId;
+        changedFields.push('relatedEntryId');
       }
       if (input.lines !== undefined) {
         await this.assertAccountsExist(
@@ -373,6 +396,11 @@ export class ManualJournalEntriesService {
       if (locked.status === ManualJournalDraftStatus.POSTED) {
         throw new ConflictException('Este borrador ya fue contabilizado');
       }
+      if (locked.entryKind === 'OPENING') {
+        throw new ConflictException(
+          'Los asientos de apertura se contabilizan desde el flujo de saldos iniciales',
+        );
+      }
 
       const draft = await tx.manualJournalDraft.findUniqueOrThrow({
         where: { id: locked.id },
@@ -396,6 +424,8 @@ export class ManualJournalEntriesService {
       const accountingDateOnly = fromPrismaDate(draft.accountingDate);
 
       const posted = await this.accountingEngine.postManualEntry(tx, {
+        entryKind: draft.entryKind,
+        relatedEntryId: draft.relatedEntryId,
         draftId: draft.id,
         description: draft.description,
         accountingDateOnly,
@@ -477,6 +507,11 @@ export class ManualJournalEntriesService {
         );
       }
 
+      if (locked.entryKind === 'OPENING') {
+        throw new ConflictException(
+          'La apertura se revierte desde el flujo de saldos iniciales',
+        );
+      }
       const reversal = await this.accountingEngine.reverseOriginalForSource(
         tx,
         {
@@ -531,7 +566,8 @@ export class ManualJournalEntriesService {
     draftId: string,
   ): Promise<LockedDraftRow> {
     const rows = await tx.$queryRaw<LockedDraftRow[]>(Prisma.sql`
-      SELECT id, status, posted_entry_id AS "postedEntryId"
+      SELECT id, status, posted_entry_id AS "postedEntryId",
+             entry_kind::text AS "entryKind"
       FROM manual_journal_drafts
       WHERE id = ${draftId}::uuid
       FOR UPDATE
@@ -541,6 +577,25 @@ export class ManualJournalEntriesService {
       throw new NotFoundException('Borrador de asiento manual no encontrado');
     }
     return row;
+  }
+
+  /** R6: el asiento vinculado (regularización) debe existir y estar contabilizado. */
+  private async assertRelatedEntryExists(
+    tx: Prisma.TransactionClient,
+    relatedEntryId: string | undefined,
+  ): Promise<void> {
+    if (relatedEntryId === undefined) {
+      return;
+    }
+    const entry = await tx.accountingEntry.findUnique({
+      where: { id: relatedEntryId },
+      select: { id: true },
+    });
+    if (entry === null) {
+      throw new BadRequestException(
+        'relatedEntryId no corresponde a un asiento contabilizado',
+      );
+    }
   }
 
   /**

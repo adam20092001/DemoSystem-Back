@@ -442,7 +442,7 @@ const ALLOWED_METADATA_KEYS_BY_ACTION: Readonly<
     'newValues',
   ],
   [AuditAction.ACCOUNT_ACTIVATED]: ['code'],
-  [AuditAction.ACCOUNT_DEACTIVATED]: ['code'],
+  [AuditAction.ACCOUNT_DEACTIVATED]: ['code', 'reason'],
   // Nunca el id de la cuenta de origen/destino (ya identificable por
   // entityId/code): solo los `code` legibles, para una auditoría
   // entendible sin un segundo lookup.
@@ -450,6 +450,7 @@ const ALLOWED_METADATA_KEYS_BY_ACTION: Readonly<
     'systemKey',
     'fromAccountCode',
     'toAccountCode',
+    'reason',
   ],
   // ACCOUNTING_PERIOD_ (Fase A2.1/A2.6): AccountingPeriodsService es su
   // único emisor. Solo year/month (identidad legible del periodo, sin
@@ -457,7 +458,35 @@ const ALLOWED_METADATA_KEYS_BY_ACTION: Readonly<
   // actor (ya los registra RecordAuditLogInput.userId por separado).
   [AuditAction.ACCOUNTING_PERIOD_OPENED]: ['year', 'month'],
   [AuditAction.ACCOUNTING_PERIOD_CLOSED]: ['year', 'month'],
-  [AuditAction.ACCOUNTING_PERIOD_REOPENED]: ['year', 'month'],
+  [AuditAction.ACCOUNTING_PERIOD_REOPENED]: ['year', 'month', 'reason'],
+  // R6: ejercicios, claves del motor, catálogo, importaciones, apertura y
+  // parámetros. Nunca importes ni nombres de cuentas con datos de terceros.
+  [AuditAction.FISCAL_YEAR_OPENED]: ['year'],
+  [AuditAction.FISCAL_YEAR_CLOSED]: ['year', 'cycleNumber'],
+  [AuditAction.FISCAL_YEAR_REOPENED]: ['year', 'reason'],
+  [AuditAction.ACCOUNT_SYSTEM_KEY_UNASSIGNED]: [
+    'systemKey',
+    'fromAccountCode',
+    'reason',
+  ],
+  [AuditAction.ACCOUNT_CODE_ADAPTED]: ['oldCode', 'newCode', 'reason'],
+  [AuditAction.ACCOUNT_CATALOG_INSTALLED]: [
+    'version',
+    'checksum',
+    'createdCount',
+    'skippedCount',
+  ],
+  [AuditAction.ACCOUNT_IMPORT_CONFIRMED]: [
+    'batchId',
+    'kind',
+    'mode',
+    'createdCount',
+    'updatedCount',
+  ],
+  [AuditAction.ACCOUNT_RECLASSIFIED]: ['code', 'changedFields', 'reason'],
+  [AuditAction.OPENING_ENTRY_POSTED]: ['draftId', 'entryId', 'accountingDate'],
+  [AuditAction.CASH_FLOW_CLASSIFIED]: ['entryId', 'category', 'reason'],
+  [AuditAction.ACCOUNTING_SETTINGS_UPDATED]: ['changedFields'],
   // MANUAL_JOURNAL_ (Fase A4.8): ManualJournalEntriesService es su único
   // emisor. `draftId` identifica al borrador en las 4; `entryId` solo
   // cuando ya existe un AccountingEntry definitivo (POSTED/REVERSED).

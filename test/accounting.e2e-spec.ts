@@ -36,6 +36,7 @@ import {
 import { createE2eApp } from './helpers/e2e-app';
 import { upsertFixtureUser } from './helpers/fixtures';
 import { login } from './helpers/http';
+import { withAccountingTriggersDisabled } from './helpers/accounting-history';
 import { createTestPrismaClient } from './helpers/prisma-test-client';
 import { createProductRow, deleteProductRows } from './helpers/stock-fixtures';
 
@@ -779,18 +780,25 @@ describe('Basic Accounting (e2e)', () => {
     };
     const { accountingDate, periodId, journalNumber } =
       await resolveRawFixturePeriod(o.postedAt);
-    const rows = await prisma.$queryRaw<{ id: string }[]>`
+    // R6: fixture crudo que prueba los CHECK individuales de la base; inserta
+    // el asiento y sus líneas por separado, así que se ejecuta con los
+    // triggers R6 deshabilitados (helper exclusivo de pruebas).
+    const rows = await withAccountingTriggersDisabled(
+      prisma,
+      (tx) =>
+        tx.$queryRaw<{ id: string }[]>`
       INSERT INTO accounting_entries
         (id, source_type, source_id, event_type, reverses_entry_id,
          description, posted_at, accounting_date, period_id, journal_number,
-         created_by_user_id, created_at)
+         created_by_user_id, created_at, line_count)
       VALUES
         (${o.id}::uuid, ${o.sourceType}::"AccountingSourceType", ${o.sourceId}::uuid,
          ${o.eventType}::"AccountingEventType", ${o.reversesEntryId}::uuid,
          ${o.description}, ${o.postedAt}::timestamp, ${accountingDate}::date,
-         ${periodId}::uuid, ${journalNumber}, ${o.createdByUserId}::uuid, now())
+         ${periodId}::uuid, ${journalNumber}, ${o.createdByUserId}::uuid, now(), 2)
       RETURNING id
-    `;
+    `,
+    );
     return rows[0].id;
   }
 
@@ -806,14 +814,18 @@ describe('Basic Accounting (e2e)', () => {
       creditAmount: overrides.creditAmount ?? '0',
       ...overrides,
     };
-    const rows = await prisma.$queryRaw<{ id: string }[]>`
+    const rows = await withAccountingTriggersDisabled(
+      prisma,
+      (tx) =>
+        tx.$queryRaw<{ id: string }[]>`
       INSERT INTO accounting_entry_lines
         (id, entry_id, account_id, debit_amount, credit_amount, created_at)
       VALUES
         (gen_random_uuid(), ${o.entryId}::uuid, ${o.accountId}::uuid,
          ${o.debitAmount}::numeric, ${o.creditAmount}::numeric, now())
       RETURNING id
-    `;
+    `,
+    );
     return rows[0].id;
   }
 
@@ -913,7 +925,7 @@ describe('Basic Accounting (e2e)', () => {
   // referenciaría esas cuentas, y el DELETE temporal fallaría por RESTRICT.
   // ====================================================================
   describe('§63 — atomicidad: creación de venta sin cuenta SALES_REVENUE', () => {
-    it('falla completa (500) y revierte TODO: sin Sale, SaleItem, ORIGINAL, InventoryMovement, SALE_CONFIRMED ni ACCOUNTING_ENTRY_POSTED', async () => {
+    it('falla completa (409 ACCOUNTING_MAPPING_MISSING) y revierte TODO: sin Sale, SaleItem, ORIGINAL, InventoryMovement, SALE_CONFIRMED ni ACCOUNTING_ENTRY_POSTED', async () => {
       const stockBefore = (
         await prisma.product.findUniqueOrThrow({
           where: { id: productHundredId },
@@ -928,17 +940,13 @@ describe('Basic Accounting (e2e)', () => {
         () => createSaleHttp(adminCookie),
       );
 
-      expect(response.status).toBe(500);
-      assertNoLeakage(response);
-      // Remediación verificada (AllExceptionsFilter.fromHttpException):
-      // el cuerpo 500 nunca contiene el nombre interno de la cuenta de
-      // sistema faltante, y el mensaje es exactamente el genérico del
-      // repositorio, no el mensaje descriptivo interno de AccountingEngine.
-      expect(JSON.stringify(response.body)).not.toMatch(/SALES_REVENUE/);
+      // R6 (A2): una clave sin asignación es un estado de configuración
+      // esperado, no un 500: 409 estable con missingKeys, sin efectos.
+      expect(response.status).toBe(409);
       expect(response.body).toMatchObject({
-        statusCode: 500,
-        message: 'Error interno del servidor',
-        error: 'Internal Server Error',
+        statusCode: 409,
+        code: 'ACCOUNTING_MAPPING_MISSING',
+        details: { missingKeys: ['SALES_REVENUE'] },
       });
 
       const salesAfter = await prisma.sale.count();
@@ -982,15 +990,11 @@ describe('Basic Accounting (e2e)', () => {
           }),
       );
 
-      expect(response.status).toBe(500);
-      assertNoLeakage(response);
-      // Remediación verificada: sin fuga de "BANK" ni de ningún detalle de
-      // configuración/cuenta interna; mensaje genérico exacto.
-      expect(JSON.stringify(response.body)).not.toMatch(/\bBANK\b/);
+      expect(response.status).toBe(409);
       expect(response.body).toMatchObject({
-        statusCode: 500,
-        message: 'Error interno del servidor',
-        error: 'Internal Server Error',
+        statusCode: 409,
+        code: 'ACCOUNTING_MAPPING_MISSING',
+        details: { missingKeys: ['BANK'] },
       });
 
       const paymentsAfter = await prisma.payment.count();
@@ -1990,8 +1994,11 @@ describe('Basic Accounting (e2e)', () => {
       // ni puede existir en tiempo de compilación, garantía estática, no
       // una comprobación en runtime.
       expect(Object.values(AccountingSourceType).sort()).toEqual([
+        'CLOSING_RESULT',
+        'CLOSING_TRANSFER',
         'COGS',
         'MANUAL',
+        'OPENING',
         'PAYMENT',
         'PURCHASE',
         'PURCHASE_RECEIPT',
@@ -2551,9 +2558,6 @@ describe('Basic Accounting (e2e)', () => {
         request(server)
           .get('/api/v1/accounting/reports')
           .set('Cookie', adminCookie),
-        request(server)
-          .get('/api/v1/accounting/settings')
-          .set('Cookie', adminCookie),
       ]);
       for (const response of responses) {
         expect(response.status).toBe(404);
@@ -3059,29 +3063,30 @@ describe('Basic Accounting (e2e)', () => {
   // ====================================================================
   // §59-62 — Garantías de aplicación
   // ====================================================================
-  describe('§59 — limitación de la base de datos: no puede exigir cuadre cruzado entre líneas', () => {
-    it('DEBIT 100 / CREDIT 90 (ambas líneas individualmente válidas) se acepta en la base; no es un defecto — AccountingEngine es la única autoridad de cuadre en los caminos de aplicación', async () => {
-      const entryId = await rawInsertEntry({ sourceId: randomUUID() });
-      await rawInsertLine({
-        entryId,
-        accountId: accountIds.CASH,
-        debitAmount: '100',
-        creditAmount: '0',
-      });
-      await rawInsertLine({
-        entryId,
-        accountId: accountIds.ACCOUNTS_RECEIVABLE,
-        debitAmount: '0',
-        creditAmount: '90',
-      });
-
-      const persisted = await prisma.accountingEntry.findUniqueOrThrow({
-        where: { id: entryId },
-        include: { lines: true },
-      });
-      expect(persisted.lines).toHaveLength(2);
-
-      await prisma.accountingEntry.delete({ where: { id: entryId } });
+  describe('§59 — R6: la base de datos SÍ exige el cuadre al COMMIT', () => {
+    it('DEBIT 100 / CREDIT 90 se rechaza con R6_ENTRY_UNBALANCED (23514) con los triggers de integridad activos', async () => {
+      const entryId = randomUUID();
+      const { accountingDate, periodId, journalNumber } =
+        await resolveRawFixturePeriod(new Date());
+      await expect(
+        prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`
+            INSERT INTO accounting_entries
+              (id, source_type, source_id, event_type, description, posted_at,
+               accounting_date, period_id, journal_number, created_by_user_id,
+               created_at, line_count)
+            VALUES (${entryId}::uuid, 'SALE', ${randomUUID()}::uuid, 'ORIGINAL', 'R6 descuadre',
+                    now(), ${accountingDate}::date, ${periodId}::uuid, ${journalNumber},
+                    ${adminId}::uuid, now(), 2)`;
+          await tx.$executeRaw`
+            INSERT INTO accounting_entry_lines (id, entry_id, account_id, debit_amount, credit_amount, created_at)
+            VALUES (gen_random_uuid(), ${entryId}::uuid, ${accountIds.CASH}::uuid, 100, 0, now()),
+                   (gen_random_uuid(), ${entryId}::uuid, ${accountIds.ACCOUNTS_RECEIVABLE}::uuid, 0, 90, now())`;
+        }),
+      ).rejects.toThrow(/R6_ENTRY_UNBALANCED/);
+      expect(
+        await prisma.accountingEntry.count({ where: { id: entryId } }),
+      ).toBe(0);
     });
   });
 

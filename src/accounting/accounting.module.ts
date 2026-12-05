@@ -1,6 +1,17 @@
 import { Module } from '@nestjs/common';
 import { ExcelExportService } from '../common/excel/excel-export.service';
 import { AccountingEngine } from './accounting.engine';
+import { AccountingCloseChecklistService } from './accounting-close-checklist.service';
+import { AccountingIntegrityController } from './accounting-integrity.controller';
+import { AccountingIntegrityService } from './accounting-integrity.service';
+import { AccountingSettingsController } from './accounting-settings.controller';
+import { AccountingSettingsService } from './accounting-settings.service';
+import { FinancialStatementsController } from './financial-statements.controller';
+import { FinancialStatementsService } from './financial-statements.service';
+import { FiscalYearsController } from './fiscal-years.controller';
+import { FiscalYearsService } from './fiscal-years.service';
+import { OpeningBalancesController } from './opening-balances.controller';
+import { OpeningBalancesService } from './opening-balances.service';
 import { AccountingEntriesController } from './accounting-entries.controller';
 import { AccountingPeriodsController } from './accounting-periods.controller';
 import { AccountingPeriodsService } from './accounting-periods.service';
@@ -8,6 +19,9 @@ import { AccountingReportsController } from './accounting-reports.controller';
 import { AccountingReportsService } from './accounting-reports.service';
 import { AccountingService } from './accounting.service';
 import { AccountsController } from './accounts.controller';
+import { ChartCatalogService } from './chart-catalog.service';
+import { ChartMaintenanceController } from './chart-maintenance.controller';
+import { ChartMaintenanceService } from './chart-maintenance.service';
 import { ChartOfAccountsController } from './chart-of-accounts.controller';
 import { ChartOfAccountsService } from './chart-of-accounts.service';
 import { ManualJournalEntriesController } from './manual-journal-entries.controller';
@@ -60,16 +74,31 @@ import { ManualJournalEntriesService } from './manual-journal-entries.service';
   controllers: [
     AccountsController,
     AccountingEntriesController,
+    // Antes que ChartOfAccountsController: 'catalogs' no debe ser capturado por ':id'.
+    ChartMaintenanceController,
     ChartOfAccountsController,
     AccountingPeriodsController,
     AccountingReportsController,
     ManualJournalEntriesController,
+    FiscalYearsController,
+    AccountingIntegrityController,
+    OpeningBalancesController,
+    FinancialStatementsController,
+    AccountingSettingsController,
   ],
   providers: [
     AccountingEngine,
     AccountingService,
     ChartOfAccountsService,
+    ChartCatalogService,
+    ChartMaintenanceService,
     AccountingPeriodsService,
+    AccountingCloseChecklistService,
+    AccountingIntegrityService,
+    FiscalYearsService,
+    OpeningBalancesService,
+    FinancialStatementsService,
+    AccountingSettingsService,
     AccountingReportsService,
     ExcelExportService,
     ManualJournalEntriesService,

@@ -1,4 +1,5 @@
 import {
+  AccountingEntryKind,
   AccountingSourceType,
   AccountingSystemKey,
   PaymentMethodAccountingDestination,
@@ -65,6 +66,13 @@ export interface ReverseOriginalForSourceCommand {
   postedAt: Date;
   actorUserId: string;
   ipAddress: string | null;
+  /**
+   * R6: fecha contable EXPLÍCITA (YYYY-MM-DD) de la reversión. Solo la usa
+   * la reapertura anual para revertir asientos de cierre en la fecha del
+   * original (diciembre del ejercicio reabierto); `postedAt` sigue siendo
+   * el instante REAL del registro. Por omisión la fecha deriva de postedAt.
+   */
+  accountingDateOnly?: string;
 }
 
 /**
@@ -79,6 +87,9 @@ export interface ReverseOriginalForSourceCommand {
  * plan de cuentas, A4.3).
  */
 export interface PostManualEntryCommand {
+  /** R6: tipo de asiento; OPENING se postea con sourceType=OPENING. Por omisión STANDARD. */
+  entryKind?: AccountingEntryKind;
+  relatedEntryId?: string | null;
   draftId: string;
   description: string;
   accountingDateOnly: string;
@@ -216,6 +227,26 @@ export interface PostCogsRecognitionCommand {
   inventoryLines: {
     accountId: string;
     amount: Prisma.Decimal;
+  }[];
+  actorUserId: string;
+  ipAddress: string | null;
+}
+
+/**
+ * R6: comando de AccountingEngine.postClosingEntry() (cierre anual). Las
+ * cuentas de resultado se indican por accountId (las determina el servicio
+ * de ejercicios); INCOME_SUMMARY/RETAINED_EARNINGS se resuelven por clave.
+ */
+export interface PostClosingEntryCommand {
+  kind: 'CLOSING_RESULT' | 'CLOSING_TRANSFER';
+  /** Id del ciclo de cierre (FiscalYearCloseCycle): evita colisionar en reciclos. */
+  cycleId: string;
+  description: string;
+  accountingDateOnly: string;
+  lines: {
+    accountId: string;
+    debitAmount: Prisma.Decimal;
+    creditAmount: Prisma.Decimal;
   }[];
   actorUserId: string;
   ipAddress: string | null;

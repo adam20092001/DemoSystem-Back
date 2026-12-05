@@ -7,6 +7,8 @@ export interface TrialBalanceQuery {
   accountIds?: string[];
   /** Por defecto false: cuentas sin saldo ni movimiento relevante se omiten. */
   includeZeroBalances?: boolean;
+  /** R6: excluye los asientos de cierre anual del movimiento del periodo. */
+  excludeClosingEntries?: boolean;
 }
 
 export interface TrialBalanceAccountRow {

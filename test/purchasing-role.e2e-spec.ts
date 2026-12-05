@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from './helpers/accounting-history';
 import {
   AccountType,
   AccountingSystemKey,
@@ -236,6 +237,7 @@ describe('R1 — Rol PURCHASING (e2e)', () => {
     type: AccountType,
   ): Promise<string> {
     const response = await api('post', '/chart-of-accounts', adminCookie, {
+      statementSection: defaultSectionForType(String(type)),
       code,
       name: `Cuenta sintética E2E R1 ${code}`,
       type,
@@ -264,7 +266,7 @@ describe('R1 — Rol PURCHASING (e2e)', () => {
         'patch',
         `/chart-of-accounts/system-keys/${systemKey}`,
         adminCookie,
-        { accountId },
+        { reason: 'Fixture e2e R6', accountId },
       );
       if (response.status !== 200) {
         throw new Error(`Mapeo ${systemKey}: ${JSON.stringify(response.body)}`);

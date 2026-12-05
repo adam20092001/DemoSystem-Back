@@ -68,6 +68,24 @@ describe('Chart of Accounts — PCGE (Fase A1) (e2e)', () => {
     normalBalance: 'DEBIT' | 'CREDIT';
   }
 
+  function defaultSectionFor(type: AccountType): string {
+    switch (type) {
+      case AccountType.ASSET:
+        return 'CURRENT_ASSET';
+      case AccountType.LIABILITY:
+        return 'CURRENT_LIABILITY';
+      case AccountType.EQUITY:
+        return 'EQUITY_OTHER';
+      case AccountType.REVENUE:
+      case AccountType.CONTRA_REVENUE:
+        return 'REVENUE_OPERATING';
+      case AccountType.COST:
+        return 'COST_OF_SALES';
+      default:
+        return 'EXPENSE_ADMIN';
+    }
+  }
+
   async function createAccount(body: {
     code: string;
     name: string;
@@ -83,6 +101,8 @@ describe('Chart of Accounts — PCGE (Fase A1) (e2e)', () => {
         code: body.code,
         name: body.name,
         type: body.type,
+        // R6: toda cuenta postable nueva exige statementSection.
+        statementSection: defaultSectionFor(body.type),
         ...(body.parentId !== undefined ? { parentId: body.parentId } : {}),
         ...(body.isPostable !== undefined
           ? { isPostable: body.isPostable }
@@ -152,7 +172,7 @@ describe('Chart of Accounts — PCGE (Fase A1) (e2e)', () => {
     return request(app.getHttpServer())
       .patch(`/api/v1/chart-of-accounts/system-keys/${systemKey}`)
       .set('Cookie', cookie)
-      .send({ accountId });
+      .send({ accountId, reason: 'Prueba e2e de reasignación' });
   }
 
   beforeAll(async () => {

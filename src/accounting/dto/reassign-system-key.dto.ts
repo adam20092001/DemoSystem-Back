@@ -1,5 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsUUID } from 'class-validator';
+import { IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
+
+export class UnassignSystemKeyDto {
+  @ApiProperty({ maxLength: 300, description: 'Motivo obligatorio (D9).' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  reason!: string;
+}
 
 export class ReassignSystemKeyDto {
   @ApiProperty({
@@ -9,4 +17,10 @@ export class ReassignSystemKeyDto {
   })
   @IsUUID()
   accountId!: string;
+
+  @ApiProperty({ maxLength: 300, description: 'Motivo obligatorio (D9).' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  reason!: string;
 }

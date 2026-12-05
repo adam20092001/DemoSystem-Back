@@ -22,6 +22,7 @@ const DEBIT_NATURED_TYPES: ReadonlySet<AccountType> = new Set([
   AccountType.EXPENSE,
   AccountType.COST,
   AccountType.CONTRA_REVENUE,
+  AccountType.MEMO,
 ]);
 
 export function accountNormalBalance(type: AccountType): NormalBalance {

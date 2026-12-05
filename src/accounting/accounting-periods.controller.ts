@@ -26,6 +26,8 @@ import {
 import { RoleName } from '@prisma/client';
 import type { Request } from 'express';
 import { AccountingPeriodsService } from './accounting-periods.service';
+import { ACCOUNTING_MANAGE_ROLES } from './accounting-roles';
+import { ClosePeriodDto, ReopenPeriodDto } from './dto/period-action.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
@@ -44,7 +46,7 @@ const READ_ROLES = [
   RoleName.MANAGEMENT,
   RoleName.ACCOUNTANT,
 ] as const;
-const MUTATE_ROLES = [RoleName.ADMIN] as const;
+const MUTATE_ROLES = ACCOUNTING_MANAGE_ROLES;
 
 /**
  * Administración de periodos contables mensuales (Fase A2.1/A2.6). Mismo
@@ -77,6 +79,34 @@ export class AccountingPeriodsController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<PaginatedResult<SafeAccountingPeriod>> {
     return this.accountingPeriodsService.listPeriods(query, user.role);
+  }
+
+  @ApiOperation({
+    summary: 'Lista de verificación del cierre mensual (informativa)',
+    description:
+      'Bloqueantes (impiden cerrar) y advertencias (requieren acknowledgeWarnings=true). Se reevalúa bajo lock al cerrar.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @Roles(...READ_ROLES)
+  @Get(':id/close-checklist')
+  closeChecklist(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<unknown> {
+    return this.accountingPeriodsService.getCloseChecklist(id, actor.role);
+  }
+
+  @ApiOperation({
+    summary: 'Historial de aperturas, cierres y reaperturas del periodo',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @Roles(...READ_ROLES)
+  @Get(':id/events')
+  events(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<unknown> {
+    return this.accountingPeriodsService.listEvents(id, actor.role);
   }
 
   @ApiOperation({ summary: 'Obtener el detalle de un periodo contable' })
@@ -117,7 +147,7 @@ export class AccountingPeriodsController {
   }
 
   @ApiOperation({
-    summary: 'Cerrar un periodo contable OPEN (ADMIN)',
+    summary: 'Cerrar un periodo contable OPEN (ADMIN/ACCOUNTANT)',
     description:
       'A partir de este cierre, AccountingEngine rechaza con 409 cualquier posteo nuevo (venta, pago o su reversión) cuya fecha contable caiga en este periodo.',
   })
@@ -130,11 +160,14 @@ export class AccountingPeriodsController {
   @HttpCode(HttpStatus.OK)
   close(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ClosePeriodDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() request: Request,
   ): Promise<SafeAccountingPeriod> {
     return this.accountingPeriodsService.closePeriod({
       periodId: id,
+      reason: dto.reason,
+      acknowledgeWarnings: dto.acknowledgeWarnings,
       requesterRole: actor.role,
       actorUserId: actor.id,
       ipAddress: request.ip ?? null,
@@ -142,7 +175,8 @@ export class AccountingPeriodsController {
   }
 
   @ApiOperation({
-    summary: 'Reabrir un periodo contable CLOSED (ADMIN)',
+    summary:
+      'Reabrir un periodo contable CLOSED (ADMIN/ACCOUNTANT, con motivo)',
     description:
       'Siempre una acción explícita y auditada: ningún proceso automático reabre un periodo CLOSED.',
   })
@@ -155,11 +189,13 @@ export class AccountingPeriodsController {
   @HttpCode(HttpStatus.OK)
   reopen(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReopenPeriodDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() request: Request,
   ): Promise<SafeAccountingPeriod> {
     return this.accountingPeriodsService.reopenPeriod({
       periodId: id,
+      reason: dto.reason,
       requesterRole: actor.role,
       actorUserId: actor.id,
       ipAddress: request.ip ?? null,

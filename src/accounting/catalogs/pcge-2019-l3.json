@@ -1,0 +1,2525 @@
+{
+  "version": "PCGE-2019-L3",
+  "source": {
+    "title": "Plan Contable General Empresarial Modificado 2019",
+    "resolution": "Resolución N.° 002-2019-EF/30 del Consejo Normativo de Contabilidad (vigente hasta el 31/12/2027)",
+    "url": "https://cdn.www.gob.pe/uploads/document/file/315820/PCGE_2019.pdf",
+    "publishedAt": "MEF — https://www.gob.pe/92758-ministerio-de-economia-y-finanzas-pcge",
+    "retrievedAt": "2026-12-05",
+    "scope": "Elementos 1 a 8 del Catálogo de cuentas (Capítulo II) hasta subcuentas de 3 dígitos, más las cuentas del elemento 0 (cuentas de orden) según la nomenclatura del Capítulo III. NO incluye el elemento 9 (contabilidad analítica: su desarrollo depende de cada entidad). Denominaciones copiadas del documento oficial.",
+    "notes": "Tipo por elemento (1-3 activo, 4 pasivo, 5 patrimonio, 6 gasto, 7 ingreso). Elemento 8 = saldos intermediarios de gestión y determinación del resultado (NO son cuentas de orden): 80-85 MEMO (no se presentan en los estados); 88 Impuesto a la renta = EXPENSE (el PCGE 2019 la define como gasto: 881 corriente, 882 diferido; no existe la cuenta 87 de participaciones de los trabajadores del plan anterior); 89 Determinación del resultado = EQUITY (el propio PCGE la integra al patrimonio y la traslada a la 59). Elemento 0 = cuentas de orden, MEMO con sección NONE (no afectan patrimonio ni resultados). Excepciones de naturaleza: 69 costo, 74 contra ingreso, 19/29/36/39 acreedoras (correctoras de activo), 502/512/592/892 deudoras (correctoras de patrimonio). Sin sección de estado financiero ni categoría de flujo en cuentas reales: las asigna el contador. Validación contable pendiente."
+  },
+  "accounts": [
+    {
+      "code": "0",
+      "name": "CUENTAS DE ORDEN",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "postable": false,
+      "statementSection": "NONE"
+    },
+    {
+      "code": "01",
+      "name": "Bienes y valores entregados",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "02",
+      "name": "Derechos sobre instrumentos financieros",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "03",
+      "name": "Otras cuentas de orden deudoras",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "04",
+      "name": "Contrapartida de cuentas de orden deudoras",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "06",
+      "name": "Bienes y valores recibidos",
+      "type": "MEMO",
+      "normalBalance": "CREDIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "07",
+      "name": "Compromisos sobre instrumentos financieros",
+      "type": "MEMO",
+      "normalBalance": "CREDIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "08",
+      "name": "Otras cuentas de orden acreedoras",
+      "type": "MEMO",
+      "normalBalance": "CREDIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "09",
+      "name": "Contrapartida de cuentas de orden acreedoras",
+      "type": "MEMO",
+      "normalBalance": "CREDIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "1",
+      "name": "ACTIVO DISPONIBLE Y EXIGIBLE",
+      "type": "ASSET",
+      "normalBalance": "DEBIT",
+      "postable": false
+    },
+    {
+      "code": "10",
+      "name": "EFECTIVO Y EQUIVALENTES DE EFECTIVO",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "101",
+      "name": "Caja",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "102",
+      "name": "Fondos fijos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "103",
+      "name": "Efectivo y cheques en tránsito",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "104",
+      "name": "Cuentas corrientes en instituciones financieras",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "105",
+      "name": "Otros equivalentes de efectivo",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "106",
+      "name": "Depósitos en instituciones financieras",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "107",
+      "name": "Fondos sujetos a restricción",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "11",
+      "name": "INVERSIONES FINANCIERAS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "111",
+      "name": "Inversiones mantenidas para negociación",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "112",
+      "name": "Otras inversiones financieras",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "113",
+      "name": "Activos financieros – Acuerdo de compra",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "12",
+      "name": "CUENTAS POR COBRAR COMERCIALES – TERCEROS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "121",
+      "name": "Facturas, boletas y otros comprobantes por cobrar",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "122",
+      "name": "Anticipos de clientes",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "123",
+      "name": "Letras por cobrar",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "13",
+      "name": "CUENTAS POR COBRAR COMERCIALES – RELACIONADAS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "131",
+      "name": "Facturas, boletas y otros comprobantes por cobrar",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "132",
+      "name": "Anticipos recibidos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "133",
+      "name": "Letras por cobrar",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "14",
+      "name": "CUENTAS POR COBRAR AL PERSONAL, A LOS ACCIONISTAS (SOCIOS) y DIRECTORES",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "141",
+      "name": "Personal",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "142",
+      "name": "Accionistas (o socios)",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "143",
+      "name": "Directores",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "149",
+      "name": "Diversas",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "16",
+      "name": "CUENTAS POR COBRAR DIVERSAS – TERCEROS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "161",
+      "name": "Préstamos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "162",
+      "name": "Reclamaciones a terceros",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "163",
+      "name": "Intereses, regalías y dividendos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "164",
+      "name": "Depósitos otorgados en garantía",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "165",
+      "name": "Venta de activo inmovilizado",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "166",
+      "name": "Activos por instrumentos financieros",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "167",
+      "name": "Tributos por acreditar",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "169",
+      "name": "Otras cuentas por cobrar diversas",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "17",
+      "name": "CUENTAS POR COBRAR DIVERSAS – RELACIONADAS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "171",
+      "name": "Préstamos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "173",
+      "name": "Intereses, regalías y dividendos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "174",
+      "name": "Depósitos otorgados en garantía",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "175",
+      "name": "Venta de activo inmovilizado",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "176",
+      "name": "Activos por instrumentos financieros",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "179",
+      "name": "Otras cuentas por cobrar diversas",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "18",
+      "name": "SERVICIOS Y OTROS CONTRATADOS POR ANTICIPADO",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "181",
+      "name": "Costos financieros",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "182",
+      "name": "Seguros",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "183",
+      "name": "Alquileres",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "184",
+      "name": "Primas pagadas por opciones",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "185",
+      "name": "Mantenimiento de activos inmovilizados",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "189",
+      "name": "Otros gastos contratados por anticipado",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "19",
+      "name": "ESTIMACIÓN DE CUENTAS DE COBRANZA DUDOSA",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "191",
+      "name": "Cuentas por cobrar comerciales – Terceros",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "192",
+      "name": "Cuentas por cobrar comerciales – Relacionadas",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "193",
+      "name": "Cuentas por cobrar al personal, a los accionistas (socios) y directores",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "194",
+      "name": "Cuentas por cobrar diversas – Terceros",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "195",
+      "name": "Cuentas por cobrar diversas – Relacionadas",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "2",
+      "name": "ACTIVO REALIZABLE",
+      "type": "ASSET",
+      "normalBalance": "DEBIT",
+      "postable": false
+    },
+    {
+      "code": "20",
+      "name": "MERCADERÍAS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "201",
+      "name": "Mercaderías",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "21",
+      "name": "PRODUCTOS TERMINADOS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "211",
+      "name": "Productos terminados",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "215",
+      "name": "Inventario de servicios terminados",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "22",
+      "name": "SUBPRODUCTOS, DESECHOS Y DESPERDICIOS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "221",
+      "name": "Subproductos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "222",
+      "name": "Desechos y desperdicios",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "23",
+      "name": "PRODUCTOS EN PROCESO",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "231",
+      "name": "Productos en proceso",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "235",
+      "name": "Inventario de servicios en proceso",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "24",
+      "name": "MATERIAS PRIMAS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "241",
+      "name": "Materias primas",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "25",
+      "name": "MATERIALES AUXILIARES, SUMINISTROS Y REPUESTOS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "251",
+      "name": "Materiales auxiliares",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "252",
+      "name": "Suministros",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "253",
+      "name": "Repuestos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "26",
+      "name": "ENVASES Y EMBALAJES",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "261",
+      "name": "Envases",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "262",
+      "name": "Embalajes",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "27",
+      "name": "ACTIVOS NO CORRIENTES MANTENIDOS PARA LA VENTA",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "271",
+      "name": "Propiedades de inversión",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "272",
+      "name": "Propiedad, planta y equipo",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "273",
+      "name": "Intangibles",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "274",
+      "name": "Activos biológicos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "275",
+      "name": "Depreciación acumulada – Propiedades de inversión",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "276",
+      "name": "Depreciación acumulada – Propiedad, planta y equipo",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "277",
+      "name": "Amortización acumulada – Intangibles",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "278",
+      "name": "Depreciación acumulada – Activos biológicos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "279",
+      "name": "Desvalorización acumulada",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "28",
+      "name": "INVENTARIOS POR RECIBIR",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "281",
+      "name": "Mercaderías",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "284",
+      "name": "Materias primas",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "285",
+      "name": "Materiales auxiliares, suministros y repuestos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "286",
+      "name": "Envases y embalajes",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "29",
+      "name": "DESVALORIZACIÓN DE INVENTARIOS",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "291",
+      "name": "Mercaderías",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "292",
+      "name": "Productos terminados",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "293",
+      "name": "Subproductos, desechos y desperdicios",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "294",
+      "name": "Productos en proceso",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "295",
+      "name": "Materias primas",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "296",
+      "name": "Materiales auxiliares, suministros y repuestos",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "297",
+      "name": "Envases y embalajes",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "298",
+      "name": "Existencias por recibir",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "3",
+      "name": "ACTIVO INMOVILIZADO",
+      "type": "ASSET",
+      "normalBalance": "DEBIT",
+      "postable": false
+    },
+    {
+      "code": "30",
+      "name": "INVERSIONES MOBILIARIAS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "301",
+      "name": "Inversiones a ser mantenidas hasta el vencimiento",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "302",
+      "name": "Instrumentos financieros representativos de derecho patrimonial",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "303",
+      "name": "Certificados de participación en fondos - Cuotas",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "304",
+      "name": "Participaciones en acuerdos conjuntos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "308",
+      "name": "Inversiones mobiliarias – Acuerdos de compra",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "31",
+      "name": "PROPIEDADES DE INVERSIÓN",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "311",
+      "name": "Terrenos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "312",
+      "name": "Edificaciones",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "313",
+      "name": "Construcciones en curso",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "32",
+      "name": "ACTIVOS POR DERECHO DE USO",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "321",
+      "name": "Propiedades de inversión - Arrendamiento financiero",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "322",
+      "name": "Propiedad, planta y equipo - Arrendamiento financiero",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "323",
+      "name": "Propiedad, planta y equipo - Arrendamiento operativo",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "33",
+      "name": "PROPIEDAD, PLANTA Y EQUIPO",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "330",
+      "name": "Planta productora",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "331",
+      "name": "Terrenos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "332",
+      "name": "Edificaciones",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "333",
+      "name": "Maquinaria y equipo de explotación",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "334",
+      "name": "Unidades de transporte",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "335",
+      "name": "Muebles y enseres",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "336",
+      "name": "Equipos diversos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "337",
+      "name": "Herramientas y unidades de reemplazo",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "338",
+      "name": "Unidades por recibir",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "339",
+      "name": "Obras en curso",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "34",
+      "name": "INTANGIBLES",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "341",
+      "name": "Concesiones, licencias y otros derechos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "342",
+      "name": "Patentes y propiedad industrial",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "343",
+      "name": "Programas de computadora (software)",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "344",
+      "name": "Costos de exploración y desarrollo",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "345",
+      "name": "Fórmulas, diseños y prototipos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "347",
+      "name": "Plusvalía mercantil",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "349",
+      "name": "Otros activos intangibles",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "35",
+      "name": "ACTIVOS BIOLÓGICOS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "351",
+      "name": "Activos biológicos en producción",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "352",
+      "name": "Activos biológicos en desarrollo",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "36",
+      "name": "DESVALORIZACIÓN DE ACTIVO INMOVILIZADO",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "361",
+      "name": "Desvalorización de propiedades de inversión",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "362",
+      "name": "Desvalorización de propiedades de inversión - Arrendamiento financiero",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "363",
+      "name": "Desvalorización de propiedad, planta y equipo - Arrendamiento financiero",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "364",
+      "name": "Desvalorización de propiedad, planta y equipo",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "365",
+      "name": "Desvalorización de intangibles",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "366",
+      "name": "Desvalorización de activos biológicos",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "367",
+      "name": "Desvalorización de inversiones mobiliarias",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "37",
+      "name": "ACTIVO DIFERIDO",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "371",
+      "name": "Impuesto a la renta diferido",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "372",
+      "name": "Participaciones de los trabajadores diferidas",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "373",
+      "name": "Intereses diferidos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "38",
+      "name": "OTROS ACTIVOS",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "381",
+      "name": "Bienes de arte y cultura",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "382",
+      "name": "Diversos",
+      "type": "ASSET",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "39",
+      "name": "DEPRECIACIÓN y AMORTIZACIÓN ACUMULADOS",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "391",
+      "name": "Depreciación acumulada propiedades de inversión",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "392",
+      "name": "Depreciación acumulada propiedades de inversión - Arrendamiento financiero",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "393",
+      "name": "Depreciación acumulada propiedad, planta y equipo - Arrendamiento financiero",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "394",
+      "name": "Depreciación acumulada - Arrendamiento operativo",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "395",
+      "name": "Depreciación acumulada de propiedad, planta y equipo",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "396",
+      "name": "Amortización acumulada",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "398",
+      "name": "Depreciación acumulada - Activos biológicos en producción",
+      "type": "ASSET",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "4",
+      "name": "PASIVO",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT",
+      "postable": false
+    },
+    {
+      "code": "40",
+      "name": "TRIBUTOS, CONTRAPRESTACIONES Y APORTES AL SISTEMA PÚBLICO DE PENSIONES Y DE SALUD POR PAGAR",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "401",
+      "name": "Gobierno nacional",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "402",
+      "name": "Certificados tributarios",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "403",
+      "name": "Instituciones públicas",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "405",
+      "name": "Gobiernos regionales",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "406",
+      "name": "Gobiernos locales",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "409",
+      "name": "Otros costos administrativos e intereses",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "41",
+      "name": "REMUNERACIONES Y PARTICIPACIONES POR PAGAR",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "411",
+      "name": "Remuneraciones por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "413",
+      "name": "Participaciones de los trabajadores por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "415",
+      "name": "Beneficios sociales de los trabajadores por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "417",
+      "name": "Administradoras de fondos de pensiones",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "419",
+      "name": "Otras remuneraciones y participaciones por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "42",
+      "name": "CUENTAS POR PAGAR COMERCIALES TERCEROS",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "421",
+      "name": "Facturas, boletas y otros comprobantes por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "422",
+      "name": "Anticipos a proveedores",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "423",
+      "name": "Letras por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "424",
+      "name": "Honorarios por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "43",
+      "name": "CUENTAS POR PAGAR COMERCIALES RELACIONADAS",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "431",
+      "name": "Facturas, boletas y otros comprobantes por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "432",
+      "name": "Anticipos otorgados",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "433",
+      "name": "Letras por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "434",
+      "name": "Honorarios por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "44",
+      "name": "CUENTAS POR PAGAR A LOS ACCIONISTAS (SOCIOS, PARTÍCIPES) Y DIRECTORES",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "441",
+      "name": "Accionistas ( socios, partícipes)",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "442",
+      "name": "Directores",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "45",
+      "name": "OBLIGACIONES FINANCIERAS",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "451",
+      "name": "Préstamos de instituciones financieras y otras entidades",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "452",
+      "name": "Contratos de arrendamiento financiero",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "453",
+      "name": "Obligaciones emitidas",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "454",
+      "name": "Otros Instrumentos financieros por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "455",
+      "name": "Costos de financiación por pagar",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "456",
+      "name": "Préstamos con compromisos de recompra",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "46",
+      "name": "CUENTAS POR PAGAR DIVERSAS – TERCEROS",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "461",
+      "name": "Reclamaciones de terceros",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "464",
+      "name": "Pasivos por instrumentos financieros",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "465",
+      "name": "Pasivos por compra de activo inmovilizado",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "466",
+      "name": "Participación de terceros en acuerdos conjuntos",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "467",
+      "name": "Depósitos recibidos en garantía",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "469",
+      "name": "Otras cuentas por pagar diversas",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "47",
+      "name": "CUENTAS POR PAGAR DIVERSAS – RELACIONADAS",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "471",
+      "name": "Préstamos",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "472",
+      "name": "Costos de financiación",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "473",
+      "name": "Anticipos recibidos",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "474",
+      "name": "Regalías",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "475",
+      "name": "Dividendos",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "476",
+      "name": "Depósitos recibidos en garantía",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "477",
+      "name": "Pasivo por compra de activo inmovilizado",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "479",
+      "name": "Otras cuentas por pagar diversas",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "48",
+      "name": "PROVISIONES",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "481",
+      "name": "Provisión para litigios",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "482",
+      "name": "Provisión por desmantelamiento, retiro o rehabilitación del inmovilizado",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "483",
+      "name": "Provisión para reestructuraciones",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "484",
+      "name": "Provisión para protección y remediación del medio ambiente",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "485",
+      "name": "Provisión para gastos de responsabilidad social",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "486",
+      "name": "Provisión para garantías",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "487",
+      "name": "Provisión por activos por derecho de uso",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "489",
+      "name": "Otras provisiones",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "49",
+      "name": "PASIVO DIFERIDO",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "491",
+      "name": "Impuesto a la renta diferido",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "492",
+      "name": "Participaciones de los trabajadores diferidas",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "493",
+      "name": "Intereses diferidos",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "494",
+      "name": "Ganancia en venta con arrendamiento financiero paralelo",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "495",
+      "name": "Subsidios recibidos diferidos",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "496",
+      "name": "Ingresos diferidos",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "497",
+      "name": "Costos diferidos",
+      "type": "LIABILITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "5",
+      "name": "PATRIMONIO NETO",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT",
+      "postable": false
+    },
+    {
+      "code": "50",
+      "name": "CAPITAL",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "501",
+      "name": "Capital social",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "502",
+      "name": "Acciones en tesorería",
+      "type": "EQUITY",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "51",
+      "name": "ACCIONES DE INVERSIÓN",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "511",
+      "name": "Acciones de inversión",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "512",
+      "name": "Acciones de inversión en tesorería",
+      "type": "EQUITY",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "52",
+      "name": "CAPITAL ADICIONAL",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "521",
+      "name": "Primas (descuento) de acciones",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "522",
+      "name": "Capitalizaciones en trámite",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "523",
+      "name": "Reducciones de capital pendientes de formalización",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "56",
+      "name": "RESULTADOS NO REALIZADOS",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "561",
+      "name": "Diferencia en cambio de inversiones permanentes en entidades extranjeras",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "562",
+      "name": "Instrumentos financieros – Coberturas",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "563",
+      "name": "Resultado en activos o pasivos financieros mantenidos para negociación",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "564",
+      "name": "Resultado en otros activos o pasivos por inversiones financieras",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "565",
+      "name": "Resultado en activos o pasivos financieros mantenidos para negociación – Compra o venta convencional fecha de liquidación",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "57",
+      "name": "EXCEDENTE DE REVALUACIÓN",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "571",
+      "name": "Excedente de revaluación",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "572",
+      "name": "Excedente de revaluación – Acciones liberadas recibidas",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "573",
+      "name": "Participación en excedente de revaluación – Inversiones en entidades relacionadas",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "58",
+      "name": "RESERVAS",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "581",
+      "name": "Reinversión",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "582",
+      "name": "Legal",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "583",
+      "name": "Contractuales",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "584",
+      "name": "Estatutarias",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "585",
+      "name": "Facultativas",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "589",
+      "name": "Otras reservas",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "59",
+      "name": "RESULTADOS ACUMULADOS",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "591",
+      "name": "Utilidades no distribuidas",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "592",
+      "name": "Pérdidas acumuladas",
+      "type": "EQUITY",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "6",
+      "name": "GASTOS POR NATURALEZA",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT",
+      "postable": false
+    },
+    {
+      "code": "60",
+      "name": "COMPRAS",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "601",
+      "name": "Mercaderías",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "602",
+      "name": "Materias primas",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "603",
+      "name": "Materiales auxiliares, suministros y repuestos",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "604",
+      "name": "Envases y embalajes",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "609",
+      "name": "Costos vinculados con las compras",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "61",
+      "name": "VARIACIÓN DE INVENTARIOS",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "611",
+      "name": "Mercaderías",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "612",
+      "name": "Materias primas",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "613",
+      "name": "Materiales auxiliares, suministros y repuestos",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "614",
+      "name": "Envases y embalajes",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "62",
+      "name": "GASTOS DE PERSONAL Y DIRECTORES",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "621",
+      "name": "Remuneraciones",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "622",
+      "name": "Otras remuneraciones",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "623",
+      "name": "Indemnizaciones al personal",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "624",
+      "name": "Capacitación",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "625",
+      "name": "Atención al personal",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "627",
+      "name": "Seguridad, previsión social y otras contribuciones",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "628",
+      "name": "Retribuciones al directorio",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "629",
+      "name": "Beneficios sociales de los trabajadores",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "63",
+      "name": "GASTOS DE SERVICIOS PRESTADOS POR TERCEROS",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "631",
+      "name": "Transporte, correos y gastos de viaje",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "632",
+      "name": "Asesoría y consultoría",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "633",
+      "name": "Producción encargada a terceros",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "634",
+      "name": "Mantenimiento y reparaciones",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "635",
+      "name": "Alquileres",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "636",
+      "name": "Servicios básicos",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "637",
+      "name": "Publicidad, publicaciones, relaciones públicas",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "638",
+      "name": "Servicios de contratistas",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "639",
+      "name": "Otros servicios prestados por terceros",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "64",
+      "name": "GASTOS POR TRIBUTOS",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "641",
+      "name": "Gobierno nacional",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "642",
+      "name": "Gobierno regional",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "643",
+      "name": "Gobierno local",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "644",
+      "name": "Otros gastos por tributos",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "645",
+      "name": "Gastos en deuda tributaria",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "65",
+      "name": "OTROS GASTOS DE GESTION",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "651",
+      "name": "Seguros",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "652",
+      "name": "Regalías",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "653",
+      "name": "Suscripciones",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "654",
+      "name": "Licencias y derechos de vigencia",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "655",
+      "name": "Costo neto de enajenación de activos inmovilizados y operaciones discontinuadas",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "656",
+      "name": "Suministros",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "658",
+      "name": "Gestión medioambiental",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "659",
+      "name": "Otros gastos de gestión",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "66",
+      "name": "PERDIDA POR MEDICIÓN DE ACTIVOS NO FINANCIEROS AL VALOR RAZONABLE",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "661",
+      "name": "Activo realizable",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "662",
+      "name": "Activo inmovilizado",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "67",
+      "name": "GASTOS FINANCIEROS",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "671",
+      "name": "Gastos en operaciones de endeudamiento y otros",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "672",
+      "name": "Pérdida por instrumentos financieros derivados",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "673",
+      "name": "Intereses por préstamos y otras obligaciones",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "674",
+      "name": "Gastos en operaciones de factoraje (factoring)",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "675",
+      "name": "Descuentos concedidos por pronto pago",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "676",
+      "name": "Diferencia de cambio",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "677",
+      "name": "Pérdida por medición de activos y pasivos financieros al valor razonable",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "678",
+      "name": "Participación en resultados de entidades relacionadas",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "679",
+      "name": "Otros gastos financieros",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "68",
+      "name": "VALUACIÓN Y DETERIORO DE ACTIVOS Y PROVISIONES",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "681",
+      "name": "Depreciación de propiedades de inversión",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "682",
+      "name": "Depreciación de activos por derecho de uso - arrendamiento financiero",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "683",
+      "name": "Depreciación de activos por derecho de uso - arrendamiento operativo",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "684",
+      "name": "Depreciación de propiedad, planta y equipo",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "685",
+      "name": "Depreciación de activos biológicos en producción",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "686",
+      "name": "Amortización de intangibles",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "687",
+      "name": "Valuación de activos",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "688",
+      "name": "Deterioro del valor de los activos",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "689",
+      "name": "Provisiones",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "69",
+      "name": "COSTO DE VENTAS",
+      "type": "COST",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "691",
+      "name": "Mercaderías",
+      "type": "COST",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "692",
+      "name": "Productos terminados",
+      "type": "COST",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "693",
+      "name": "Servicios terminados",
+      "type": "COST",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "694",
+      "name": "Subproductos, desechos y desperdicios",
+      "type": "COST",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "695",
+      "name": "Gastos por desvalorización de inventarios al costo",
+      "type": "COST",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "7",
+      "name": "INGRESOS",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT",
+      "postable": false
+    },
+    {
+      "code": "70",
+      "name": "VENTAS",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "701",
+      "name": "Mercaderías",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "702",
+      "name": "Productos terminados",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "703",
+      "name": "Servicios terminados",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "704",
+      "name": "Subproductos, desechos y desperdicios",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "709",
+      "name": "Devoluciones sobre ventas",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "71",
+      "name": "VARIACIÓN DE LA PRODUCCIÓN ALMACENADA",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "711",
+      "name": "Variación de productos terminados",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "712",
+      "name": "Variación de subproductos, desechos y desperdicios",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "713",
+      "name": "Variación de productos en proceso",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "714",
+      "name": "Variación de envases y embalajes",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "715",
+      "name": "Variación de inventarios de servicios",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "72",
+      "name": "PRODUCCIÓN DE ACTIVO INMOVILIZADO",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "721",
+      "name": "Propiedades de inversión",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "722",
+      "name": "Propiedad, planta y equipo",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "723",
+      "name": "Intangibles",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "724",
+      "name": "Activos biológicos",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "725",
+      "name": "Costos de financiación capitalizados",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "73",
+      "name": "DESCUENTOS, REBAJAS Y BONIFICACIONES OBTENIDOS",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "731",
+      "name": "Descuentos, rebajas y bonificaciones obtenidos",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "74",
+      "name": "DESCUENTOS, REBAJAS y BONIFICACIONES CONCEDIDOS",
+      "type": "CONTRA_REVENUE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "741",
+      "name": "Descuentos, rebajas y bonificaciones concedidos",
+      "type": "CONTRA_REVENUE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "75",
+      "name": "OTROS INGRESOS DE GESTIÓN",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "751",
+      "name": "Servicios en beneficio del personal",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "752",
+      "name": "Comisiones y corretajes",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "753",
+      "name": "Regalías",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "754",
+      "name": "Alquileres",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "755",
+      "name": "Recuperación de cuentas de valuación",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "756",
+      "name": "Enajenación de activos inmovilizados",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "757",
+      "name": "Recuperación de deterioro de cuentas de activos inmovilizados",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "759",
+      "name": "Otros ingresos de gestión",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "76",
+      "name": "GANANCIA POR MEDICIÓN DE ACTIVOS NO FINANCIEROS AL VALOR RAZONABLE",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "761",
+      "name": "Activo realizable",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "762",
+      "name": "Activo inmovilizado",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "77",
+      "name": "INGRESOS FINANCIEROS",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "771",
+      "name": "Ganancia por instrumento financiero derivado",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "772",
+      "name": "Rendimientos ganados",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "773",
+      "name": "Dividendos",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "774",
+      "name": "Ingresos en operaciones de factoraje (factoring)",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "775",
+      "name": "Descuentos obtenidos por pronto pago",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "776",
+      "name": "Diferencia en cambio",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "777",
+      "name": "Ganancia por medición de activos y pasivos financieros al valor razonable",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "778",
+      "name": "Participación en resultados de entidades relacionadas",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "779",
+      "name": "Otros ingresos financieros",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "78",
+      "name": "CARGAS CUBIERTAS POR PROVISIONES",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "781",
+      "name": "Cargas cubiertas por provisiones",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "79",
+      "name": "CARGAS IMPUTABLES A CUENTAS DE COSTOS Y GASTOS",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "791",
+      "name": "Cargas imputables a cuentas de costos y gastos",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "792",
+      "name": "Gastos financieros imputables a cuentas de inventarios",
+      "type": "REVENUE",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "8",
+      "name": "SALDOS INTERMEDIARIOS DE GESTIÓN Y DETERMINACIÓN DEL RESULTADO DEL EJERCICIO",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "postable": false,
+      "statementSection": "NONE"
+    },
+    {
+      "code": "80",
+      "name": "MARGEN COMERCIAL",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "801",
+      "name": "Margen comercial",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "81",
+      "name": "PRODUCCIÓN DEL EJERCICIO",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "811",
+      "name": "Producción de bienes",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "812",
+      "name": "Producción de servicios",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "813",
+      "name": "Producción de activo inmovilizado",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "82",
+      "name": "VALOR AGREGADO",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "821",
+      "name": "Valor agregado",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "83",
+      "name": "EXCEDENTE BRUTO (INSUFICIENCIA BRUTA) DE EXPLOTACIÓN",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "831",
+      "name": "Excedente bruto (insuficiencia bruta) de explotación",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "84",
+      "name": "RESULTADO DE EXPLOTACIÓN",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "841",
+      "name": "Resultado de explotación",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "85",
+      "name": "RESULTADO ANTES DE PARTICIPACIONES E IMPUESTOS",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "851",
+      "name": "Resultado antes del impuesto a las ganancias",
+      "type": "MEMO",
+      "normalBalance": "DEBIT",
+      "statementSection": "NONE"
+    },
+    {
+      "code": "88",
+      "name": "IMPUESTO A LA RENTA",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "881",
+      "name": "Impuesto a las ganancias – Corriente",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "882",
+      "name": "Impuesto a las ganancias – Diferido",
+      "type": "EXPENSE",
+      "normalBalance": "DEBIT"
+    },
+    {
+      "code": "89",
+      "name": "DETERMINACIÓN DEL RESULTADO DEL EJERCICIO",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "891",
+      "name": "Utilidad",
+      "type": "EQUITY",
+      "normalBalance": "CREDIT"
+    },
+    {
+      "code": "892",
+      "name": "Pérdida",
+      "type": "EQUITY",
+      "normalBalance": "DEBIT"
+    }
+  ]
+}

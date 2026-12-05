@@ -148,99 +148,99 @@ model UserRole {
 }
 
 model User {
-  id                         String               @id @default(uuid()) @db.Uuid
-  firstName                  String               @map("first_name") @db.VarChar(80)
-  lastName                   String               @map("last_name") @db.VarChar(80)
-  username                   String               @unique @db.VarChar(50)
-  email                      String               @unique @db.VarChar(150)
-  passwordHash               String               @map("password_hash") @db.VarChar(255)
+  id                                    String                         @id @default(uuid()) @db.Uuid
+  firstName                             String                         @map("first_name") @db.VarChar(80)
+  lastName                              String                         @map("last_name") @db.VarChar(80)
+  username                              String                         @unique @db.VarChar(50)
+  email                                 String                         @unique @db.VarChar(150)
+  passwordHash                          String                         @map("password_hash") @db.VarChar(255)
   // KAN-18: roleId/role (relación singular) se reemplazan por roles
   // (UserRole[]) — autorización persistente de uno o más roles. El rol
   // ACTIVO de una sesión nunca se persiste aquí (ver TokenService.sign()/
   // JwtAuthGuard): solo vive en el JWT firmado, validado en vivo contra
   // esta colección en cada petición.
-  roles                      UserRole[]
-  status                     UserStatus           @default(ACTIVE)
-  mustChangePassword         Boolean              @default(true) @map("must_change_password")
-  failedLoginAttempts        Int                  @default(0) @map("failed_login_attempts")
-  blockedAt                  DateTime?            @map("blocked_at")
-  lastLoginAt                DateTime?            @map("last_login_at")
-  createdAt                  DateTime             @default(now()) @map("created_at")
-  updatedAt                  DateTime             @updatedAt @map("updated_at")
-  auditLogs                  AuditLog[]
-  inventoryMovements         InventoryMovement[]
-  createdStockTransfers      StockTransfer[]
-  createdCountries           Country[]            @relation("CountryCreatedBy")
+  roles                                 UserRole[]
+  status                                UserStatus                     @default(ACTIVE)
+  mustChangePassword                    Boolean                        @default(true) @map("must_change_password")
+  failedLoginAttempts                   Int                            @default(0) @map("failed_login_attempts")
+  blockedAt                             DateTime?                      @map("blocked_at")
+  lastLoginAt                           DateTime?                      @map("last_login_at")
+  createdAt                             DateTime                       @default(now()) @map("created_at")
+  updatedAt                             DateTime                       @updatedAt @map("updated_at")
+  auditLogs                             AuditLog[]
+  inventoryMovements                    InventoryMovement[]
+  createdStockTransfers                 StockTransfer[]
+  createdCountries                      Country[]                      @relation("CountryCreatedBy")
   // Cotizaciones donde este usuario es el emisor comercial (sellerId =
   // actor autenticado que creó la cotización; ver D12, Fase 5). No implica
   // que el usuario tenga rol SELLER: un ADMIN también puede emitir.
-  issuedQuotes               Quote[]
+  issuedQuotes                          Quote[]
   // Ventas donde este usuario es el vendedor (D10, Fase 6): directa = actor
   // autenticado; desde cotización = Quote.sellerId (no necesariamente quien
   // ejecuta la conversión). Dos relaciones nombradas porque Sale referencia
   // User dos veces (vendedor y quien anula).
-  soldSales                  Sale[]               @relation("SaleSeller")
-  cancelledSales             Sale[]               @relation("SaleCancelledBy")
+  soldSales                             Sale[]                         @relation("SaleSeller")
+  cancelledSales                        Sale[]                         @relation("SaleCancelledBy")
   // Pagos (Fase 7, Bloque A): dos relaciones nombradas porque Payment
   // referencia User dos veces (quien registra y quien anula), mismo
   // criterio que soldSales/cancelledSales arriba.
-  createdPayments            Payment[]            @relation("PaymentCreatedBy")
-  cancelledPayments          Payment[]            @relation("PaymentCancelledBy")
+  createdPayments                       Payment[]                      @relation("PaymentCreatedBy")
+  cancelledPayments                     Payment[]                      @relation("PaymentCancelledBy")
   // Arqueos de caja (Ticket B post-MVP, Bloque B1: solo persistencia, sin
   // reglas de negocio todavía). Dos relaciones nombradas por el mismo
   // motivo que Sale/Payment arriba: CashSession referencia User dos veces
   // (el cobrador dueño de la caja y, opcionalmente, quien aprueba un cierre
   // con descuadre).
-  cashSessions               CashSession[]        @relation("CashSessionOwner")
-  approvedCashSessions       CashSession[]        @relation("CashSessionApprovedBy")
+  cashSessions                          CashSession[]                  @relation("CashSessionOwner")
+  approvedCashSessions                  CashSession[]                  @relation("CashSessionApprovedBy")
   // Asientos contables (Fase 8, Bloque A): un único actor por asiento (quien
   // ejecutó la operación de negocio que lo generó); a diferencia de
   // Sale/Payment, un AccountingEntry nunca se "anula" con el mismo actor
   // relation — su reversión es una fila nueva con su propio createdBy.
-  createdAccountingEntries   AccountingEntry[]    @relation("AccountingEntryCreatedBy")
+  createdAccountingEntries              AccountingEntry[]              @relation("AccountingEntryCreatedBy")
   // Periodos contables (Fase A2.1): dos relaciones nombradas porque
   // AccountingPeriod referencia User dos veces (quien cierra y, si aplica,
   // quien reabre), mismo criterio que Sale/Payment arriba.
-  closedAccountingPeriods    AccountingPeriod[]   @relation("AccountingPeriodClosedBy")
-  reopenedAccountingPeriods  AccountingPeriod[]   @relation("AccountingPeriodReopenedBy")
+  closedAccountingPeriods               AccountingPeriod[]             @relation("AccountingPeriodClosedBy")
+  reopenedAccountingPeriods             AccountingPeriod[]             @relation("AccountingPeriodReopenedBy")
   // Borradores de asiento manual creados por este usuario (Fase A4.2).
-  createdManualJournalDrafts ManualJournalDraft[] @relation("ManualJournalDraftCreatedBy")
+  createdManualJournalDrafts            ManualJournalDraft[]           @relation("ManualJournalDraftCreatedBy")
   // Facturas de compra (Fase A5.2a): dos relaciones nombradas porque
   // PurchaseInvoice referencia User dos veces (quien la crea y, si aplica,
   // quien la anula), mismo criterio que Sale/Payment/AccountingPeriod.
-  createdPurchaseInvoices   PurchaseInvoice[]    @relation("PurchaseInvoiceCreatedBy")
-  cancelledPurchaseInvoices PurchaseInvoice[]    @relation("PurchaseInvoiceCancelledBy")
+  createdPurchaseInvoices               PurchaseInvoice[]              @relation("PurchaseInvoiceCreatedBy")
+  cancelledPurchaseInvoices             PurchaseInvoice[]              @relation("PurchaseInvoiceCancelledBy")
   // Recepciones de mercadería (Fase A5.2b): mismo criterio exacto que
   // PurchaseInvoice arriba (quien la crea y, si aplica, quien la anula).
-  createdPurchaseReceipts   PurchaseReceipt[]    @relation("PurchaseReceiptCreatedBy")
-  cancelledPurchaseReceipts PurchaseReceipt[]    @relation("PurchaseReceiptCancelledBy")
+  createdPurchaseReceipts               PurchaseReceipt[]              @relation("PurchaseReceiptCreatedBy")
+  cancelledPurchaseReceipts             PurchaseReceipt[]              @relation("PurchaseReceiptCancelledBy")
   // Pagos a proveedor (Fase A5.3): mismo criterio exacto que
   // PurchaseInvoice/PurchaseReceipt arriba (quien lo crea y, si aplica,
   // quien lo anula).
-  createdSupplierPayments   SupplierPayment[]    @relation("SupplierPaymentCreatedBy")
-  cancelledSupplierPayments SupplierPayment[]    @relation("SupplierPaymentCancelledBy")
+  createdSupplierPayments               SupplierPayment[]              @relation("SupplierPaymentCreatedBy")
+  cancelledSupplierPayments             SupplierPayment[]              @relation("SupplierPaymentCancelledBy")
   // Valorización de inventario (Fase A6.1): quien registró cada evento
   // (ORIGINAL o REVERSAL) — nunca editable, mismo criterio que el resto
   // del dominio.
-  createdInventoryValuations InventoryValuation[]
+  createdInventoryValuations            InventoryValuation[]
   // Operaciones de importación (Fase B1): tres relaciones nombradas porque
   // ImportOperation referencia User tres veces (quien la crea, quien la
   // completa y, si aplica, quien la cancela), mismo criterio que
   // PurchaseInvoice/AccountingPeriod arriba.
-  createdImportOperations   ImportOperation[]    @relation("ImportOperationCreatedBy")
-  completedImportOperations ImportOperation[]    @relation("ImportOperationCompletedBy")
-  cancelledImportOperations ImportOperation[]    @relation("ImportOperationCancelledBy")
+  createdImportOperations               ImportOperation[]              @relation("ImportOperationCreatedBy")
+  completedImportOperations             ImportOperation[]              @relation("ImportOperationCompletedBy")
+  cancelledImportOperations             ImportOperation[]              @relation("ImportOperationCancelledBy")
   // Embarques de importación (Fase B1): mismo criterio exacto que
   // PurchaseInvoice/PurchaseReceipt arriba (quien lo crea y, si aplica,
   // quien lo anula).
-  createdImportShipments   ImportShipment[]      @relation("ImportShipmentCreatedBy")
-  cancelledImportShipments ImportShipment[]      @relation("ImportShipmentCancelledBy")
+  createdImportShipments                ImportShipment[]               @relation("ImportShipmentCreatedBy")
+  cancelledImportShipments              ImportShipment[]               @relation("ImportShipmentCancelledBy")
   // Gastos de importación (Fase B2): tres relaciones nombradas, mismo
   // criterio exacto que ImportOperation arriba (quien lo crea, quien lo
   // finaliza y, si aplica, quien lo cancela).
-  createdImportExpenses   ImportExpense[]                @relation("ImportExpenseCreatedBy")
-  finalizedImportExpenses ImportExpense[]                @relation("ImportExpenseFinalizedBy")
-  cancelledImportExpenses ImportExpense[]                @relation("ImportExpenseCancelledBy")
+  createdImportExpenses                 ImportExpense[]                @relation("ImportExpenseCreatedBy")
+  finalizedImportExpenses               ImportExpense[]                @relation("ImportExpenseFinalizedBy")
+  cancelledImportExpenses               ImportExpense[]                @relation("ImportExpenseCancelledBy")
   // Lotes de asignación de gasto de importación (Fase B2): un único
   // creador, sin estado propio de aprobación/cancelación (ver CLAUDE.md
   // B2 §5: las asignaciones son inmutables una vez creadas).
@@ -248,13 +248,13 @@ model User {
   // Vínculos de recepción de importación (Fase B3): mismo criterio exacto
   // que PurchaseInvoice/PurchaseReceipt/ImportShipment arriba (quien lo
   // crea y, si aplica, quien lo cancela/desvincula).
-  createdImportReceiptLinks   ImportReceiptLink[] @relation("ImportReceiptLinkCreatedBy")
-  uploadedPurchaseInvoiceAttachments PurchaseInvoiceAttachment[] @relation("PurchaseInvoiceAttachmentUploadedBy")
-  deletedPurchaseInvoiceAttachments  PurchaseInvoiceAttachment[] @relation("PurchaseInvoiceAttachmentDeletedBy")
-  createdImportReceivingRequests     ImportReceivingRequest[]    @relation("ImportReceivingRequestCreatedBy")
-  cancelledImportReceiptLinks ImportReceiptLink[] @relation("ImportReceiptLinkCancelledBy")
-  createdSireDemoProposals    SireDemoProposal[]  @relation("SireDemoProposalCreatedBy")
-  discardedSireDemoProposals  SireDemoProposal[]  @relation("SireDemoProposalDiscardedBy")
+  createdImportReceiptLinks             ImportReceiptLink[]            @relation("ImportReceiptLinkCreatedBy")
+  uploadedPurchaseInvoiceAttachments    PurchaseInvoiceAttachment[]    @relation("PurchaseInvoiceAttachmentUploadedBy")
+  deletedPurchaseInvoiceAttachments     PurchaseInvoiceAttachment[]    @relation("PurchaseInvoiceAttachmentDeletedBy")
+  createdImportReceivingRequests        ImportReceivingRequest[]       @relation("ImportReceivingRequestCreatedBy")
+  cancelledImportReceiptLinks           ImportReceiptLink[]            @relation("ImportReceiptLinkCancelledBy")
+  createdSireDemoProposals              SireDemoProposal[]             @relation("SireDemoProposalCreatedBy")
+  discardedSireDemoProposals            SireDemoProposal[]             @relation("SireDemoProposalDiscardedBy")
 
   @@index([status])
   @@map("users")
@@ -320,21 +320,21 @@ model Unit {
 }
 
 model Product {
-  id                    String                 @id @default(uuid()) @db.Uuid
-  sku                   String                 @unique @db.VarChar(40)
-  name                  String                 @db.VarChar(150)
-  brand                 String?                @db.VarChar(80)
-  productType           ProductType            @map("product_type")
-  categoryId            String                 @map("category_id") @db.Uuid
-  category              Category               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  unitId                String                 @map("unit_id") @db.Uuid
-  unit                  Unit                   @relation(fields: [unitId], references: [id], onDelete: Restrict)
-  salePrice             Decimal                @map("sale_price") @db.Decimal(14, 2)
-  commercialDescription String?                @map("commercial_description") @db.VarChar(1000)
-  internalNotes         String?                @map("internal_notes") @db.VarChar(1000)
-  isInventoryTracked    Boolean                @default(true) @map("is_inventory_tracked")
-  stockCurrent          Decimal                @default(0) @map("stock_current") @db.Decimal(14, 3)
-  stockMinimum          Decimal                @default(0) @map("stock_minimum") @db.Decimal(14, 3)
+  id                    String      @id @default(uuid()) @db.Uuid
+  sku                   String      @unique @db.VarChar(40)
+  name                  String      @db.VarChar(150)
+  brand                 String?     @db.VarChar(80)
+  productType           ProductType @map("product_type")
+  categoryId            String      @map("category_id") @db.Uuid
+  category              Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  unitId                String      @map("unit_id") @db.Uuid
+  unit                  Unit        @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  salePrice             Decimal     @map("sale_price") @db.Decimal(14, 2)
+  commercialDescription String?     @map("commercial_description") @db.VarChar(1000)
+  internalNotes         String?     @map("internal_notes") @db.VarChar(1000)
+  isInventoryTracked    Boolean     @default(true) @map("is_inventory_tracked")
+  stockCurrent          Decimal     @default(0) @map("stock_current") @db.Decimal(14, 3)
+  stockMinimum          Decimal     @default(0) @map("stock_minimum") @db.Decimal(14, 3)
 
   // Fase A6.1: NULL (default, en todo producto de toda fase anterior y en
   // todo producto nuevo) significa "sin valorización — comportamiento
@@ -348,34 +348,34 @@ model Product {
   // directo sobre esta columna.
   valuationMethod InventoryValuationMethod? @map("valuation_method")
 
-  status                ProductStatus          @default(ACTIVE)
-  specifications        ProductSpecification[]
-  images                ProductImage[]
-  movements             InventoryMovement[]
-  stockTransfers        StockTransfer[]
+  status               ProductStatus          @default(ACTIVE)
+  specifications       ProductSpecification[]
+  images               ProductImage[]
+  movements            InventoryMovement[]
+  stockTransfers       StockTransfer[]
   // R2-ACT: saldos por ubicación. Invariante verificada al COMMIT por
   // triggers diferidos: stockCurrent = Σ saldos. Product.stockCurrent sigue
   // siendo la cantidad CONSOLIDADA; solo StockMovementEngine escribe ambos.
-  stockBalances         StockBalance[]
+  stockBalances        StockBalance[]
   // Fase A6.1: historial inmutable de eventos de valorización de este
   // producto (ORIGINAL por recepción, REVERSAL por cancelación). Nunca
   // una fuente de verdad alternativa a stockCurrent: el saldo FÍSICO
   // sigue siendo exclusivamente StockMovementEngine/Product.stockCurrent.
-  inventoryValuations   InventoryValuation[]
-  quoteItems            QuoteItem[]
-  saleItems             SaleItem[]
+  inventoryValuations  InventoryValuation[]
+  quoteItems           QuoteItem[]
+  saleItems            SaleItem[]
   // Fase A5.2a: líneas de compra que referencian este producto (opcional —
   // a diferencia de SaleItem, una PurchaseInvoiceLine puede no tener
   // producto). Nunca escribe stockCurrent desde aquí: A5.2a no modifica
   // inventario (responsabilidad exclusiva de A5.2b, todavía no
   // implementada).
-  purchaseInvoiceLines  PurchaseInvoiceLine[]
+  purchaseInvoiceLines PurchaseInvoiceLine[]
   // Fase B1 (Importaciones): líneas de embarque que opcionalmente
   // referencian este producto — información logística, nunca un segundo
   // saldo de stock ni una presunción de que el producto es inventariable.
-  importShipmentLines   ImportShipmentLine[]
-  createdAt             DateTime               @default(now()) @map("created_at")
-  updatedAt             DateTime               @updatedAt @map("updated_at")
+  importShipmentLines  ImportShipmentLine[]
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
 
   // CHECK de sale_price/stock_current/stock_minimum >= 0 agregados a mano
   // en migration.sql (Prisma DSL no soporta @@check en esta versión).
@@ -537,12 +537,12 @@ model WarehouseLocation {
   // almacén). Nunca cambia de código ni se desactiva por separado.
   isDefault   Boolean         @default(false) @map("is_default")
 
-  balances             StockBalance[]
-  inventoryMovements   InventoryMovement[]
-  transfersAsSource      StockTransfer[] @relation("StockTransferSource")
-  transfersAsDestination StockTransfer[] @relation("StockTransferDestination")
-  saleItems            SaleItem[]
-  purchaseReceiptLines PurchaseReceiptLine[]
+  balances               StockBalance[]
+  inventoryMovements     InventoryMovement[]
+  transfersAsSource      StockTransfer[]       @relation("StockTransferSource")
+  transfersAsDestination StockTransfer[]       @relation("StockTransferDestination")
+  saleItems              SaleItem[]
+  purchaseReceiptLines   PurchaseReceiptLine[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -701,7 +701,7 @@ model InventoryValuation {
   // NULL para sourceType=SALE (CHECK en migration.sql). Varias recepciones
   // PARCIALES de la misma PurchaseInvoiceLine producen varias filas
   // ORIGINAL distintas, una por cada PurchaseReceiptLine.
-  purchaseReceiptLineId String?             @map("purchase_receipt_line_id") @db.Uuid
+  purchaseReceiptLineId String?              @map("purchase_receipt_line_id") @db.Uuid
   purchaseReceiptLine   PurchaseReceiptLine? @relation(fields: [purchaseReceiptLineId], references: [id], onDelete: Restrict)
 
   // Origen real del consumo cuando sourceType=SALE (A6.2) — NULL para
@@ -716,8 +716,8 @@ model InventoryValuation {
   // AccountingEntry.reversesEntryId: un ORIGINAL se revierte como máximo
   // una vez (unicidad implícita de esta columna).
   reversesValuationId String?             @unique @map("reverses_valuation_id") @db.Uuid
-  reversesValuation    InventoryValuation? @relation("InventoryValuationReversal", fields: [reversesValuationId], references: [id], onDelete: Restrict)
-  reversedByValuation  InventoryValuation? @relation("InventoryValuationReversal")
+  reversesValuation   InventoryValuation? @relation("InventoryValuationReversal", fields: [reversesValuationId], references: [id], onDelete: Restrict)
+  reversedByValuation InventoryValuation? @relation("InventoryValuationReversal")
 
   // Método vigente para el producto EN EL INSTANTE de este evento —
   // snapshot inmutable, nunca releído de Product.valuationMethod después
@@ -906,7 +906,7 @@ model Supplier {
   id String @id @default(uuid()) @db.Uuid
 
   documentType   SupplierDocumentType @map("document_type")
-  documentNumber String               @db.VarChar(32) @map("document_number")
+  documentNumber String               @map("document_number") @db.VarChar(32)
 
   // ISO 3166-1 alpha-2. 'PE' es el default aplicado por SuppliersService
   // cuando el llamador lo omite (igual criterio que
@@ -1031,7 +1031,6 @@ enum PurchaseLineTaxBasis {
  * nativo de NULL de PostgreSQL. documentNumber nunca se genera con
  * DocumentSequenceService: es el número que el PROVEEDOR le puso a su
  * propio documento.
- *
  * accountingDate es SIEMPRE explícita (nunca derivada de un instante,
  * mismo criterio que ManualJournalDraft, Fase A4) — distinta de issueDate
  * (fecha del proveedor) y registrationDate (cuándo DemoSystem la registra,
@@ -1098,8 +1097,8 @@ model PurchaseInvoice {
   confirmedAt DateTime? @map("confirmed_at")
 
   cancelledAt        DateTime? @map("cancelled_at")
-  cancelledByUserId   String?   @map("cancelled_by_user_id") @db.Uuid
-  cancelledBy         User?     @relation("PurchaseInvoiceCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: Restrict)
+  cancelledByUserId  String?   @map("cancelled_by_user_id") @db.Uuid
+  cancelledBy        User?     @relation("PurchaseInvoiceCancelledBy", fields: [cancelledByUserId], references: [id], onDelete: Restrict)
   cancellationReason String?   @map("cancellation_reason") @db.VarChar(300)
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -1143,7 +1142,6 @@ model PurchaseInvoice {
  * @@unique([purchaseInvoiceId, productId]) (a diferencia de SaleItem): una
  * compra puede tener dos líneas del mismo producto (lotes/costos
  * distintos).
- *
  * isReceiptEligible es NULL mientras la factura es DRAFT (todavía no se
  * congela nada) y se calcula EXACTAMENTE UNA VEZ al confirmar, a partir de
  * Product.isInventoryTracked vigente en ese instante — nunca se vuelve a
@@ -1168,22 +1166,22 @@ model PurchaseInvoiceLine {
   acquisitionKind PurchaseAcquisitionKind @map("acquisition_kind")
   purchasePurpose PurchasePurpose         @map("purchase_purpose")
 
-  quantity  Decimal @db.Decimal(14, 3)
+  quantity         Decimal @db.Decimal(14, 3)
   // R4: unitCost y los importes de la línea están en la moneda de la EMPRESA
   // (informativo/contable); unitCostOriginal y los *Original, en la moneda del
   // DOCUMENTO (los que ingresa el usuario; hasta 6 decimales de precio unitario).
-  unitCost  Decimal @map("unit_cost") @db.Decimal(14, 2)
+  unitCost         Decimal @map("unit_cost") @db.Decimal(14, 2)
   unitCostOriginal Decimal @map("unit_cost_original") @db.Decimal(18, 6)
 
-  taxCategory       PurchaseLineTaxCategory @map("tax_category")
-  taxBasis          PurchaseLineTaxBasis?   @map("tax_basis")
-  taxRateSnapshot   Decimal?                @map("tax_rate_snapshot") @db.Decimal(5, 2)
-  taxableBaseAmount Decimal                 @map("taxable_base_amount") @db.Decimal(14, 2)
-  taxAmount         Decimal                 @map("tax_amount") @db.Decimal(14, 2)
+  taxCategory         PurchaseLineTaxCategory @map("tax_category")
+  taxBasis            PurchaseLineTaxBasis?   @map("tax_basis")
+  taxRateSnapshot     Decimal?                @map("tax_rate_snapshot") @db.Decimal(5, 2)
+  taxableBaseAmount   Decimal                 @map("taxable_base_amount") @db.Decimal(14, 2)
+  taxAmount           Decimal                 @map("tax_amount") @db.Decimal(14, 2)
   // Nunca inferido de taxCategory (A5.2 corrección explícita): cuánto de
   // taxAmount se reconoce como crédito fiscal es un valor propio, decidido
   // por quien registra la línea — default 0 (nunca asumir deducibilidad).
-  creditableTaxAmount Decimal @default(0) @map("creditable_tax_amount") @db.Decimal(14, 2)
+  creditableTaxAmount Decimal                 @default(0) @map("creditable_tax_amount") @db.Decimal(14, 2)
 
   lineTotal Decimal @map("line_total") @db.Decimal(14, 2)
 
@@ -1454,7 +1452,7 @@ model SupplierPaymentAllocation {
   id String @id @default(uuid()) @db.Uuid
 
   supplierPaymentId String          @map("supplier_payment_id") @db.Uuid
-  supplierPayment    SupplierPayment @relation(fields: [supplierPaymentId], references: [id], onDelete: Cascade)
+  supplierPayment   SupplierPayment @relation(fields: [supplierPaymentId], references: [id], onDelete: Cascade)
 
   purchaseInvoiceId String          @map("purchase_invoice_id") @db.Uuid
   purchaseInvoice   PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Restrict)
@@ -1467,9 +1465,9 @@ model SupplierPaymentAllocation {
   // la factura), importe pagado (a la tasa del pago) y diferencia de cambio
   // realizada = settled − carrying (>0 pérdida, <0 ganancia). Nunca modifican el
   // costo del inventario.
-  carryingBaseAmount  Decimal @map("carrying_base_amount") @db.Decimal(14, 2)
-  settledBaseAmount   Decimal @map("settled_base_amount") @db.Decimal(14, 2)
-  fxDifferenceAmount  Decimal @map("fx_difference_amount") @db.Decimal(14, 2)
+  carryingBaseAmount Decimal @map("carrying_base_amount") @db.Decimal(14, 2)
+  settledBaseAmount  Decimal @map("settled_base_amount") @db.Decimal(14, 2)
+  fxDifferenceAmount Decimal @map("fx_difference_amount") @db.Decimal(14, 2)
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -2098,6 +2096,8 @@ enum AccountType {
   EQUITY
   EXPENSE
   COST
+  // R6: cuentas de orden / saldos intermedios (p. ej. elemento 8 del PCGE); nunca participan en los estados.
+  MEMO
 }
 
 // Estado administrable de una cuenta del plan de cuentas (Fase A1 —
@@ -2158,6 +2158,9 @@ enum AccountingSystemKey {
   // diferencia distinta de cero sin este mapeo responde 409.
   FX_GAIN_REALIZED
   FX_LOSS_REALIZED
+  // R6: determinación del resultado en el cierre anual (D6).
+  INCOME_SUMMARY
+  RETAINED_EARNINGS
 }
 
 // Qué evento de negocio origina un AccountingEntry. Sin FK real hacia
@@ -2179,6 +2182,11 @@ enum AccountingSourceType {
   PAYMENT
   MANUAL
   PURCHASE
+  // R6: asiento de apertura (saldos iniciales) y asientos de cierre anual.
+  // Solo los generan sus flujos propios (nunca un borrador manual libre).
+  OPENING
+  CLOSING_RESULT
+  CLOSING_TRANSFER
   // Fase A5.2b: asiento de RECLASIFICACIÓN opcional posteado al recibir
   // físicamente una PurchaseInvoiceLine cuya cuenta destino (resuelta en
   // PURCHASE) está configurada como cuenta de tránsito
@@ -2218,6 +2226,225 @@ enum AccountingSourceType {
 enum AccountingEventType {
   ORIGINAL
   REVERSAL
+}
+
+// ===== R6 — Contabilidad general (Nivel 1) =====
+enum AccountNormalBalance {
+  DEBIT
+  CREDIT
+}
+
+enum AccountStatementSection {
+  CURRENT_ASSET
+  NON_CURRENT_ASSET
+  CURRENT_LIABILITY
+  NON_CURRENT_LIABILITY
+  EQUITY_CAPITAL
+  EQUITY_RESERVES
+  EQUITY_RETAINED
+  EQUITY_OTHER
+  REVENUE_OPERATING
+  COST_OF_SALES
+  EXPENSE_SELLING
+  EXPENSE_ADMIN
+  INCOME_FINANCIAL
+  EXPENSE_FINANCIAL
+  INCOME_OTHER
+  EXPENSE_OTHER
+  INCOME_TAX
+  NONE
+}
+
+enum AccountCashFlowCategory {
+  CASH_EQUIVALENT
+  OPERATING
+  INVESTING
+  FINANCING
+  NON_CASH_ADJUSTMENT
+  NONE
+}
+
+enum AccountOrigin {
+  LEGACY_SYSTEM
+  PCGE_STANDARD
+  COMPANY_IMPORT
+  MANUAL
+}
+
+enum AccountingEntryKind {
+  STANDARD
+  OPENING
+  ADJUSTMENT
+  REGULARIZATION
+  CLOSING_RESULT
+  CLOSING_TRANSFER
+}
+
+enum FiscalYearStatus {
+  OPEN
+  CLOSED
+}
+
+enum FiscalYearOrigin {
+  NORMAL
+  ONBOARDING
+}
+
+enum FiscalYearCloseCycleStatus {
+  CLOSED
+  REVERSED
+}
+
+enum AccountingPeriodEventType {
+  OPENED
+  CLOSED
+  REOPENED
+}
+
+enum AccountImportBatchKind {
+  CHART
+  OPENING
+}
+
+enum AccountImportBatchStatus {
+  PENDING
+  CONFIRMED
+  EXPIRED
+}
+
+enum CashFlowInterestClassification {
+  OPERATING
+  INVESTING
+  FINANCING
+}
+
+/// R6: ejercicio contable (año calendario, D10).
+model FiscalYear {
+  id     String           @id @default(uuid()) @db.Uuid
+  year   Int              @unique
+  status FiscalYearStatus @default(OPEN)
+  origin FiscalYearOrigin @default(NORMAL)
+
+  /// Solo ONBOARDING: primer día del libro (el asiento OPENING lleva el día anterior).
+  ledgerStartDate DateTime? @map("ledger_start_date") @db.Date
+
+  /// Asiento OPENING contabilizado (único por ejercicio).
+  openingEntryId String?          @unique @map("opening_entry_id") @db.Uuid
+  openingEntry   AccountingEntry? @relation("FiscalYearOpeningEntry", fields: [openingEntryId], references: [id], onDelete: Restrict)
+
+  closedAt         DateTime? @map("closed_at")
+  closedByUserId   String?   @map("closed_by_user_id") @db.Uuid
+  reopenedAt       DateTime? @map("reopened_at")
+  reopenedByUserId String?   @map("reopened_by_user_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  periods AccountingPeriod[]
+  cycles  FiscalYearCloseCycle[]
+
+  @@map("fiscal_years")
+}
+
+/// R6: historial de ciclos de cierre anual. sourceId de los asientos de
+/// cierre = id del ciclo, así un nuevo cierre tras reapertura no viola el
+/// índice único de original por fuente.
+model FiscalYearCloseCycle {
+  id           String                     @id @default(uuid()) @db.Uuid
+  fiscalYearId String                     @map("fiscal_year_id") @db.Uuid
+  fiscalYear   FiscalYear                 @relation(fields: [fiscalYearId], references: [id], onDelete: Restrict)
+  cycleNumber  Int                        @map("cycle_number")
+  status       FiscalYearCloseCycleStatus @default(CLOSED)
+
+  closedAt         DateTime  @map("closed_at")
+  closedByUserId   String    @map("closed_by_user_id") @db.Uuid
+  revertedAt       DateTime? @map("reverted_at")
+  revertedByUserId String?   @map("reverted_by_user_id") @db.Uuid
+  reopenReason     String?   @map("reopen_reason") @db.VarChar(300)
+
+  @@unique([fiscalYearId, cycleNumber])
+  @@map("fiscal_year_close_cycles")
+}
+
+/// R6: historial de cierres/reaperturas de periodos (solo se agrega).
+model AccountingPeriodEvent {
+  id        String                    @id @default(uuid()) @db.Uuid
+  periodId  String                    @map("period_id") @db.Uuid
+  period    AccountingPeriod          @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  type      AccountingPeriodEventType
+  reason    String?                   @db.VarChar(300)
+  checklist Json?
+  userId    String                    @map("user_id") @db.Uuid
+  createdAt DateTime                  @default(now()) @map("created_at")
+
+  @@index([periodId, createdAt])
+  @@map("accounting_period_events")
+}
+
+model AccountCatalogInstall {
+  id           String   @id @default(uuid()) @db.Uuid
+  version      String   @db.VarChar(40)
+  checksum     String   @db.VarChar(64)
+  createdCount Int      @map("created_count")
+  skippedCount Int      @map("skipped_count")
+  userId       String   @map("user_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([version])
+  @@map("account_catalog_installs")
+}
+
+model AccountImportBatch {
+  id        String                   @id @default(uuid()) @db.Uuid
+  kind      AccountImportBatchKind
+  status    AccountImportBatchStatus @default(PENDING)
+  mode      String                   @db.VarChar(30)
+  sha256    String                   @db.VarChar(64)
+  rows      Json
+  summary   Json
+  userId    String                   @map("user_id") @db.Uuid
+  expiresAt DateTime                 @map("expires_at")
+  createdAt DateTime                 @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("account_import_batches")
+}
+
+model AccountCodeChange {
+  id        String   @id @default(uuid()) @db.Uuid
+  accountId String   @map("account_id") @db.Uuid
+  oldCode   String   @map("old_code") @db.VarChar(20)
+  newCode   String   @map("new_code") @db.VarChar(20)
+  reason    String   @db.VarChar(300)
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([accountId])
+  @@map("account_code_changes")
+}
+
+/// R6: override explícito de la categoría de flujo de efectivo de un asiento.
+model CashFlowClassification {
+  id        String                  @id @default(uuid()) @db.Uuid
+  entryId   String                  @unique @map("entry_id") @db.Uuid
+  category  AccountCashFlowCategory
+  reason    String                  @db.VarChar(300)
+  userId    String                  @map("user_id") @db.Uuid
+  createdAt DateTime                @default(now()) @map("created_at")
+  updatedAt DateTime                @default(now()) @updatedAt @map("updated_at")
+
+  @@map("cash_flow_classifications")
+}
+
+/// R6: parámetros contables (fila única). Sin valores por defecto (X3).
+model AccountingSettings {
+  id                       String                          @id @default("singleton")
+  cashFlowInterestPaid     CashFlowInterestClassification? @map("cash_flow_interest_paid")
+  cashFlowInterestReceived CashFlowInterestClassification? @map("cash_flow_interest_received")
+  updatedByUserId          String?                         @map("updated_by_user_id") @db.Uuid
+  updatedAt                DateTime                        @default(now()) @updatedAt @map("updated_at")
+
+  @@map("accounting_settings")
 }
 
 // Ciclo de vida de un periodo contable mensual (Fase A2.1). Sin un tercer
@@ -2287,8 +2514,8 @@ model Account {
   // Self-relation de un solo nivel — un objetivo con su propio objetivo
   // configurado es un estado inválido, rechazado por
   // AccountingEngine/ChartOfAccountsService, nunca por un CHECK recursivo.
-  receiptReclassificationTargetAccountId String?  @map("receipt_reclassification_target_account_id") @db.Uuid
-  receiptReclassificationTargetAccount   Account? @relation("AccountReceiptReclassificationTarget", fields: [receiptReclassificationTargetAccountId], references: [id], onDelete: Restrict)
+  receiptReclassificationTargetAccountId String?   @map("receipt_reclassification_target_account_id") @db.Uuid
+  receiptReclassificationTargetAccount   Account?  @relation("AccountReceiptReclassificationTarget", fields: [receiptReclassificationTargetAccountId], references: [id], onDelete: Restrict)
   receiptReclassificationSourceAccounts  Account[] @relation("AccountReceiptReclassificationTarget")
 
   // Jerarquía (Fase A1 — PCGE §4), mismo patrón que Category
@@ -2326,6 +2553,17 @@ model Account {
   // backfill y el INSERT inicial.
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
+  // R6 — clasificación contable explícita (ver docs/r6-accounting-general-plan.md).
+  // normalBalance es nullable en Prisma: un trigger BEFORE INSERT lo deriva de
+  // `type` si no se informa y un CHECK exige NOT NULL (los inserts históricos
+  // de tests/seeds siguen funcionando y la columna nunca queda vacía).
+  normalBalance    AccountNormalBalance?    @map("normal_balance")
+  statementSection AccountStatementSection? @map("statement_section")
+  cashFlowCategory AccountCashFlowCategory? @map("cash_flow_category")
+  origin           AccountOrigin            @default(MANUAL)
+  catalogVersion   String?                  @map("catalog_version") @db.VarChar(40)
+  legacyCode       String?                  @map("legacy_code") @db.VarChar(20)
+
   lines            AccountingEntryLine[]
   // Fase A4: líneas de borradores de asiento manual que referencian esta
   // cuenta — nunca el historial definitivo (eso sigue siendo
@@ -2339,6 +2577,8 @@ model Account {
   @@index([parentId])
   @@index([status])
   @@index([receiptReclassificationTargetAccountId])
+  @@index([origin])
+  @@index([statementSection])
   @@map("chart_of_accounts")
 }
 
@@ -2409,6 +2649,16 @@ model AccountingEntry {
   // como editable).
   journalNumber Int @map("journal_number")
 
+  // R6: tipo de asiento, vínculo opcional (regularización) y número de
+  // líneas esperado (NULL = histórico previo a R6: sellado, sin líneas nuevas).
+  entryKind      AccountingEntryKind @default(STANDARD) @map("entry_kind")
+  relatedEntryId String?             @map("related_entry_id") @db.Uuid
+  relatedEntry   AccountingEntry?    @relation("AccountingEntryRelated", fields: [relatedEntryId], references: [id], onDelete: Restrict)
+  relatedBy      AccountingEntry[]   @relation("AccountingEntryRelated")
+  lineCount      Int?                @map("line_count")
+
+  openingOfFiscalYear FiscalYear? @relation("FiscalYearOpeningEntry")
+
   createdByUserId String @map("created_by_user_id") @db.Uuid
   createdBy       User   @relation("AccountingEntryCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
 
@@ -2450,6 +2700,7 @@ model AccountingEntry {
   @@index([sourceType, sourceId])
   @@index([eventType, postedAt])
   @@index([accountingDate])
+  @@index([entryKind])
   @@map("accounting_entries")
 }
 
@@ -2482,6 +2733,12 @@ model AccountingPeriod {
   status AccountingPeriodStatus @default(OPEN)
 
   lastJournalNumber Int @default(0) @map("last_journal_number")
+
+  // R6: ejercicio al que pertenece (lo completa un trigger BEFORE INSERT si
+  // el insertor no lo informa; nunca queda NULL en la práctica).
+  fiscalYearId String?                 @map("fiscal_year_id") @db.Uuid
+  fiscalYear   FiscalYear?             @relation(fields: [fiscalYearId], references: [id], onDelete: Restrict)
+  events       AccountingPeriodEvent[]
 
   closedAt       DateTime? @map("closed_at")
   closedByUserId String?   @map("closed_by_user_id") @db.Uuid
@@ -2533,6 +2790,10 @@ model ManualJournalDraft {
 
   accountingDate DateTime @map("accounting_date") @db.Date
   description    String   @db.VarChar(200)
+
+  // R6: tipo (solo STANDARD/ADJUSTMENT/REGULARIZATION/OPENING) y vínculo.
+  entryKind      AccountingEntryKind @default(STANDARD) @map("entry_kind")
+  relatedEntryId String?             @map("related_entry_id") @db.Uuid
 
   status ManualJournalDraftStatus @default(DRAFT)
 
@@ -3152,9 +3413,9 @@ model ImportOperation {
 
   // ISO 3166-1 alpha-2, validado en el DTO — nunca una tabla de países
   // nueva (fuera de alcance de B1).
-  originCountry      String  @map("origin_country") @db.VarChar(2)
-  originCountryRef   Country @relation("ImportOperationOrigin", fields: [originCountry], references: [code], onDelete: Restrict, onUpdate: Restrict)
-  destinationCountry String  @map("destination_country") @db.VarChar(2)
+  originCountry         String  @map("origin_country") @db.VarChar(2)
+  originCountryRef      Country @relation("ImportOperationOrigin", fields: [originCountry], references: [code], onDelete: Restrict, onUpdate: Restrict)
+  destinationCountry    String  @map("destination_country") @db.VarChar(2)
   destinationCountryRef Country @relation("ImportOperationDestination", fields: [destinationCountry], references: [code], onDelete: Restrict, onUpdate: Restrict)
 
   // R4: factura de compra principal. Obligatoria para operaciones NUEVAS
@@ -3226,9 +3487,9 @@ model ImportShipment {
 
   // R4: Incoterm opcional (NULL en embarques históricos y en los que no lo declaran).
   // incoterm + incotermNamedPlace + incotermVersion van juntos o todos NULL (CHECK).
-  incoterm            ImportIncoterm? @map("incoterm")
-  incotermNamedPlace  String?         @map("incoterm_named_place") @db.VarChar(150)
-  incotermVersion     String?         @map("incoterm_version") @db.VarChar(4)
+  incoterm           ImportIncoterm? @map("incoterm")
+  incotermNamedPlace String?         @map("incoterm_named_place") @db.VarChar(150)
+  incotermVersion    String?         @map("incoterm_version") @db.VarChar(4)
 
   // Todos opcionales a propósito: ninguno aplica igual a los cuatro modos
   // de transporte (CLAUDE.md B1 §2: "Avoid requiring fields that do not
@@ -3401,7 +3662,6 @@ enum ImportExpenseAllocationMethod {
  * ImportOperation (nunca a un único ImportShipment: un gasto como el
  * flete consolidado puede cubrir varios embarques de la misma operación).
  * Arquitectura genérica, reutilizable por cualquier industria.
- *
  * supplierId y purchaseInvoiceLineId son SIEMPRE opcionales e
  * INDEPENDIENTES entre sí y del proveedor de la mercadería: un gasto de
  * importación puede pertenecer a un agente de carga/aduanas totalmente
@@ -3409,7 +3669,6 @@ enum ImportExpenseAllocationMethod {
  * factura sigue siendo la ÚNICA fuente de verdad financiera — este modelo
  * NUNCA crea una obligación por pagar propia (sin SupplierPayment, sin
  * AccountingEntry): ver CLAUDE.md B2 §2, separación crítica.
- *
  * currencyCode/amount preservan el documento ORIGINAL tal cual — nunca
  * convertidos a la moneda de la empresa (CLAUDE.md B2 §4): no existe
  * ninguna tasa de cambio en este modelo ni en ningún cálculo de B2.
@@ -3492,7 +3751,7 @@ model ImportExpenseAllocationBatch {
   importExpense   ImportExpense @relation(fields: [importExpenseId], references: [id], onDelete: Restrict)
 
   method          ImportExpenseAllocationMethod
-  requestedAmount Decimal                        @map("requested_amount") @db.Decimal(14, 2)
+  requestedAmount Decimal                       @map("requested_amount") @db.Decimal(14, 2)
 
   // Idempotencia (mismo criterio exacto que PurchaseReceipt.idempotencyKey,
   // A5.2b): opcional, único por gasto, nunca global. Postgres permite
@@ -3716,8 +3975,8 @@ model Country {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  suppliers                Supplier[]
-  importOperationsAsOrigin ImportOperation[] @relation("ImportOperationOrigin")
+  suppliers                     Supplier[]
+  importOperationsAsOrigin      ImportOperation[] @relation("ImportOperationOrigin")
   importOperationsAsDestination ImportOperation[] @relation("ImportOperationDestination")
 
   // Unicidad insensible a mayúsculas/espacios del nombre y CHECK de formato

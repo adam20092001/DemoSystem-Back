@@ -115,6 +115,8 @@ export class ManualJournalEntriesController {
     @Req() request: Request,
   ): Promise<SafeManualJournalDraft> {
     return this.manualJournalEntriesService.createDraft({
+      entryKind: dto.entryKind,
+      relatedEntryId: dto.relatedEntryId,
       accountingDate: dto.accountingDate,
       description: dto.description,
       lines: dto.lines,
@@ -147,6 +149,8 @@ export class ManualJournalEntriesController {
   ): Promise<SafeManualJournalDraft> {
     return this.manualJournalEntriesService.updateDraft({
       draftId: id,
+      entryKind: dto.entryKind,
+      relatedEntryId: dto.relatedEntryId,
       accountingDate: dto.accountingDate,
       description: dto.description,
       lines: dto.lines,

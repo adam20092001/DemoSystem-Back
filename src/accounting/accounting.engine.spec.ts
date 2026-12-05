@@ -146,6 +146,18 @@ function makeAccountRow(
       name: 'Pérdida por diferencia de cambio',
       type: AccountType.EXPENSE,
     },
+    [AccountingSystemKey.INCOME_SUMMARY]: {
+      id: 'acc-income-summary',
+      code: 'INCSUM',
+      name: 'Resumen de resultados',
+      type: AccountType.EQUITY,
+    },
+    [AccountingSystemKey.RETAINED_EARNINGS]: {
+      id: 'acc-retained',
+      code: 'RETEARN',
+      name: 'Resultados acumulados',
+      type: AccountType.EQUITY,
+    },
   };
   const base = byKey[systemKey];
   return {
@@ -546,7 +558,7 @@ describe('AccountingEngine', () => {
       expect(call.where.isPostable).toBe(true);
     });
 
-    it('falta una cuenta de sistema requerida: InternalServerErrorException, no crea el asiento', async () => {
+    it('falta una cuenta de sistema requerida: 409 ACCOUNTING_MAPPING_MISSING con missingKeys, no crea el asiento', async () => {
       tx.account.findMany.mockResolvedValue(
         ALL_ACCOUNTS.filter(
           (a) => a.systemKey !== AccountingSystemKey.SALES_REVENUE,
@@ -557,7 +569,13 @@ describe('AccountingEngine', () => {
           tx as unknown as Prisma.TransactionClient,
           makeSaleCommand(),
         ),
-      ).rejects.toBeInstanceOf(InternalServerErrorException);
+      ).rejects.toMatchObject({
+        status: 409,
+        response: {
+          code: 'ACCOUNTING_MAPPING_MISSING',
+          details: { missingKeys: [AccountingSystemKey.SALES_REVENUE] },
+        },
+      });
       expect(tx.accountingEntry.create).not.toHaveBeenCalled();
     });
 

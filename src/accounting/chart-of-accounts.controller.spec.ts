@@ -35,6 +35,8 @@ function createServiceMock() {
     activateAccount: jest.fn(),
     deactivateAccount: jest.fn(),
     reassignSystemKey: jest.fn(),
+    unassignSystemKey: jest.fn(),
+    listSystemKeys: jest.fn(),
   };
 }
 
@@ -105,7 +107,7 @@ describe('ChartOfAccountsController', () => {
       service.reassignSystemKey.mockResolvedValue({ id: 'a1' });
       await controller.reassignSystemKey(
         'CASH',
-        { accountId: 'a1' },
+        { accountId: 'a1', reason: 'Adecuación contable' },
         ACTOR,
         REQUEST,
       );
@@ -127,6 +129,7 @@ describe('ChartOfAccountsController', () => {
       'activate',
       'deactivate',
       'reassignSystemKey',
+      'unassignSystemKey',
     ];
 
     it.each(readRoutes)(
@@ -144,16 +147,31 @@ describe('ChartOfAccountsController', () => {
       },
     );
 
-    it.each(mutateRoutes)('%s expone @Roles(ADMIN) exclusivamente', (name) => {
+    it.each(mutateRoutes)(
+      '%s expone @Roles(ADMIN, ACCOUNTANT) exclusivamente (R6 D8: MANAGEMENT nunca escribe)',
+      (name) => {
+        const metadata = Reflect.getMetadata(
+          ROLES_KEY,
+          controllerPrototype[name],
+        ) as RoleName[];
+        expect(metadata).toEqual([RoleName.ADMIN, RoleName.ACCOUNTANT]);
+      },
+    );
+
+    it('listSystemKeys es de lectura (ADMIN, MANAGEMENT, ACCOUNTANT)', () => {
       const metadata = Reflect.getMetadata(
         ROLES_KEY,
-        controllerPrototype[name],
+        controllerPrototype['listSystemKeys'],
       ) as RoleName[];
-      expect(metadata).toEqual([RoleName.ADMIN]);
+      expect(metadata).toEqual([
+        RoleName.ADMIN,
+        RoleName.MANAGEMENT,
+        RoleName.ACCOUNTANT,
+      ]);
     });
 
     it('ninguna ruta incluye SELLER ni WAREHOUSE', () => {
-      for (const name of [...readRoutes, ...mutateRoutes]) {
+      for (const name of [...readRoutes, ...mutateRoutes, 'listSystemKeys']) {
         const metadata = Reflect.getMetadata(
           ROLES_KEY,
           controllerPrototype[name],
@@ -165,7 +183,7 @@ describe('ChartOfAccountsController', () => {
   });
 
   describe('superficie exacta de rutas', () => {
-    it('expone exactamente 8 rutas, con los métodos HTTP esperados', () => {
+    it('expone exactamente 10 rutas, con los métodos HTTP esperados', () => {
       const methodNames = Object.getOwnPropertyNames(
         ChartOfAccountsController.prototype,
       ).filter((name) => name !== 'constructor');
@@ -187,7 +205,7 @@ describe('ChartOfAccountsController', () => {
             route !== null,
         );
 
-      expect(routes).toHaveLength(8);
+      expect(routes).toHaveLength(10);
       expect(routes).toEqual(
         expect.arrayContaining([
           { method: RequestMethod.GET, path: '/' },
@@ -197,6 +215,11 @@ describe('ChartOfAccountsController', () => {
           { method: RequestMethod.PATCH, path: ':id' },
           { method: RequestMethod.POST, path: ':id/activate' },
           { method: RequestMethod.POST, path: ':id/deactivate' },
+          { method: RequestMethod.GET, path: 'system-keys' },
+          {
+            method: RequestMethod.POST,
+            path: 'system-keys/:systemKey/unassign',
+          },
           { method: RequestMethod.PATCH, path: 'system-keys/:systemKey' },
         ]),
       );

@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from '../helpers/accounting-history';
 import {
   AccountType,
   AccountingSystemKey,
@@ -127,7 +128,7 @@ describe('R2-ACT manual 1/2 — poblar datos históricos (código anterior)', ()
           await api()
             .post('/api/v1/chart-of-accounts')
             .set('Cookie', cookie)
-            .send({
+            .send({ statementSection: defaultSectionForType(String(type)),
               code: `H${k}${short}`,
               name: `Cuenta histórica ${systemKey}`,
               type,
@@ -140,7 +141,7 @@ describe('R2-ACT manual 1/2 — poblar datos históricos (código anterior)', ()
           await api()
             .patch(`/api/v1/chart-of-accounts/system-keys/${systemKey}`)
             .set('Cookie', cookie)
-            .send({ accountId: (created.body as IdBody).id }),
+            .send({ reason: 'Fixture e2e R6', accountId: (created.body as IdBody).id }),
           200,
           `mapeo ${systemKey}`,
         );

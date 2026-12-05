@@ -1,4 +1,9 @@
-import { AccountType, RoleName } from '@prisma/client';
+import {
+  AccountCashFlowCategory,
+  AccountStatementSection,
+  AccountType,
+  RoleName,
+} from '@prisma/client';
 
 /**
  * `code` y `systemKey` nunca aparecen aquí: `code` es inmutable después
@@ -21,6 +26,11 @@ export interface UpdateAccountInput {
    */
   type?: AccountType;
   isPostable?: boolean;
+  normalBalance?: 'DEBIT' | 'CREDIT';
+  statementSection?: AccountStatementSection;
+  cashFlowCategory?: AccountCashFlowCategory;
+  /** Obligatorio al reclasificar una cuenta con movimiento (D9). */
+  reason?: string;
   requesterRole: RoleName;
   actorUserId: string;
   ipAddress?: string | null;
