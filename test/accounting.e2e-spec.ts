@@ -1997,13 +1997,28 @@ describe('Basic Accounting (e2e)', () => {
         'CLOSING_RESULT',
         'CLOSING_TRANSFER',
         'COGS',
+        // R7: documentos de Contabilidad integrada (todos postean vía AccountingEngine.postGeneric).
+        'CUSTOMER_ADVANCE',
+        'CUSTOMER_ADVANCE_REFUND',
+        'DEPRECIATION',
+        'FIXED_ASSET_DISPOSAL',
+        'FX_REVALUATION',
+        'IMPORT_CAPITALIZATION',
+        'INVENTORY_ADJUSTMENT',
+        'INVENTORY_OPENING',
         'MANUAL',
         'OPENING',
         'PAYMENT',
         'PURCHASE',
+        'PURCHASE_ADJUSTMENT',
         'PURCHASE_RECEIPT',
+        'PURCHASE_RETURN',
         'SALE',
+        'SALES_ADJUSTMENT',
+        'SUPPLIER_ADVANCE',
+        'SUPPLIER_ADVANCE_REFUND',
         'SUPPLIER_PAYMENT',
+        'TREASURY',
       ]);
     });
 
@@ -3818,7 +3833,9 @@ describe('Basic Accounting (e2e)', () => {
         ([path]) =>
           (path.includes('/accounts') &&
             !path.includes('accounts-receivable') &&
-            !path.includes('accounts-payable')) ||
+            !path.includes('accounts-payable') &&
+            // R7: las cuentas financieras de tesorería pertenecen a su propio módulo.
+            !path.includes('/treasury/')) ||
           path.includes('/accounting/entries'),
       );
       let operationCount = 0;

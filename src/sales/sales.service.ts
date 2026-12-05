@@ -893,6 +893,16 @@ export class SalesService {
         );
       }
 
+      // R7: un ajuste comercial confirmado (con o sin devolución física) impide anular la venta completa.
+      const confirmedAdjustment = await tx.salesAdjustment.count({
+        where: { saleId: sale.id, status: 'CONFIRMED' },
+      });
+      if (confirmedAdjustment > 0) {
+        throw new ConflictException(
+          'No se puede anular la venta: tiene ajustes comerciales confirmados; anúlelos primero',
+        );
+      }
+
       // Instante ÚNICO de la operación de anulación completa (Fase 8,
       // Bloque B, plan final aprobado §30/§37/§38): se calcula una sola vez
       // aquí y se reutiliza para Sale.cancelledAt, cada

@@ -35,6 +35,8 @@ export interface UpdateManualJournalDraftInput {
 }
 
 export interface PostManualJournalDraftInput {
+  /** R7 (D-07): motivo obligatorio cuando el asiento toca una cuenta de control (CxC, CxP, existencias, bancos...). */
+  controlAccountReason?: string;
   draftId: string;
   requesterRole: RoleName;
   actorUserId: string;

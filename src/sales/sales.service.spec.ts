@@ -357,6 +357,12 @@ function createTxMock() {
     electronicDocument: {
       findFirst: jest.fn<Promise<unknown>, [Record<string, unknown>]>(),
     },
+    // R7: ajustes comerciales confirmados (ninguno en estas pruebas).
+    salesAdjustment: {
+      count: jest
+        .fn<Promise<number>, [Record<string, unknown>]>()
+        .mockResolvedValue(0),
+    },
     // Fase A6.2: existencia del asiento COGS a revertir (null = la venta
     // nunca costeó nada, mismo comportamiento que hoy).
     accountingEntry: {

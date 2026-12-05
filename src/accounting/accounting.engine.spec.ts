@@ -400,6 +400,17 @@ function createTxMock() {
     account: {
       findMany: jest.fn<Promise<unknown[]>, [Record<string, unknown>]>(),
       findFirst: jest.fn<Promise<unknown>, [Record<string, unknown>]>(),
+      count: jest.fn<Promise<number>, [unknown]>().mockResolvedValue(0),
+    },
+    // R7: detección de cuentas de control en asientos manuales.
+    financialAccount: {
+      count: jest.fn<Promise<number>, [unknown]>().mockResolvedValue(0),
+    },
+    category: {
+      count: jest.fn<Promise<number>, [unknown]>().mockResolvedValue(0),
+    },
+    fixedAssetCategory: {
+      count: jest.fn<Promise<number>, [unknown]>().mockResolvedValue(0),
     },
     accountingPeriod: {
       findUnique: jest.fn<Promise<unknown>, [Record<string, unknown>]>(),
@@ -1037,6 +1048,75 @@ describe('AccountingEngine', () => {
           }),
         ),
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('R7: una línea por accountId (categoría de gasto) se contabiliza en esa cuenta; una cuenta inválida es 409', async () => {
+      const expenseAccount = {
+        id: 'acct-cat',
+        code: '63',
+        name: 'Servicios',
+        type: 'EXPENSE',
+        status: 'ACTIVE',
+        isPostable: true,
+        systemKey: null,
+      };
+      tx.account.findMany.mockImplementation(
+        (args: { where: { id?: unknown } }) =>
+          Promise.resolve(
+            args.where.id !== undefined ? [expenseAccount] : PURCHASE_ACCOUNTS,
+          ),
+      );
+      await engine.postPurchaseRecognition(
+        tx as unknown as Prisma.TransactionClient,
+        makePurchaseCommand({
+          lines: [
+            {
+              accountId: 'acct-cat',
+              debitAmount: d('100.00'),
+              creditAmount: d('0.00'),
+            },
+            {
+              systemKey: AccountingSystemKey.ACCOUNTS_PAYABLE,
+              debitAmount: d('0.00'),
+              creditAmount: d('100.00'),
+            },
+          ],
+        }),
+      );
+      const call = tx.accountingEntry.create.mock.calls[0][0] as {
+        data: { lines: { create: { accountId: string }[] } };
+      };
+      expect(call.data.lines.create[0].accountId).toBe('acct-cat');
+
+      tx.accountingEntry.create.mockClear();
+      tx.account.findMany.mockImplementation(
+        (args: { where: { id?: unknown } }) =>
+          Promise.resolve(
+            args.where.id !== undefined
+              ? [{ ...expenseAccount, type: 'ASSET' }]
+              : PURCHASE_ACCOUNTS,
+          ),
+      );
+      await expect(
+        engine.postPurchaseRecognition(
+          tx as unknown as Prisma.TransactionClient,
+          makePurchaseCommand({
+            lines: [
+              {
+                accountId: 'acct-cat',
+                debitAmount: d('100.00'),
+                creditAmount: d('0.00'),
+              },
+              {
+                systemKey: AccountingSystemKey.ACCOUNTS_PAYABLE,
+                debitAmount: d('0.00'),
+                creditAmount: d('100.00'),
+              },
+            ],
+          }),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.accountingEntry.create).not.toHaveBeenCalled();
     });
 
     it('usa la fecha contable EXPLÍCITA del comando, nunca derivada de un instante', async () => {

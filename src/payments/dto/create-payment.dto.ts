@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsOptional,
+  IsUUID,
   IsString,
   Matches,
   MaxLength,
@@ -33,6 +34,33 @@ export const PAYMENT_AMOUNT_PATTERN = /^\d{1,12}(\.\d{1,2})?$/;
  * correctamente.
  */
 export class CreatePaymentDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'R7: cuenta financiera que recibe el cobro (opcional).',
+  })
+  @IsOptional()
+  @IsUUID()
+  financialAccountId?: string;
+
+  @ApiPropertyOptional({
+    description: 'R7 (D-01): importe original en moneda extranjera.',
+  })
+  @IsOptional()
+  @Matches(/^\d{1,12}(\.\d{1,2})?$/)
+  originalAmount?: string;
+
+  @ApiPropertyOptional({ example: 'USD' })
+  @IsOptional()
+  @Matches(/^[A-Za-z]{3}$/)
+  originalCurrencyCode?: string;
+
+  @ApiPropertyOptional({
+    description: 'Moneda funcional por 1 unidad de moneda original.',
+  })
+  @IsOptional()
+  @Matches(/^\d{1,10}(\.\d{1,8})?$/)
+  exchangeRate?: string;
+
   @ApiProperty({
     minLength: 1,
     maxLength: 30,

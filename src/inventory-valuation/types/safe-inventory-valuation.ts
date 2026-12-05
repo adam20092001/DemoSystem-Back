@@ -8,7 +8,7 @@ import {
 export interface SafeInventoryValuation {
   id: string;
   productId: string;
-  inventoryMovementId: string;
+  inventoryMovementId: string | null;
   sourceType: InventoryValuationSourceType;
   purchaseReceiptLineId: string | null;
   saleItemId: string | null;

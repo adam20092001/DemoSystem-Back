@@ -89,6 +89,15 @@ export class CreatePurchaseInvoiceDto {
   paymentTermsDays?: number;
 
   @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'R7: condición de pago activa. El vencimiento se calcula como issueDate + días de la condición; si además se envían dueDate o paymentTermsDays distintos, responde 400. La condición (código, nombre y días) queda congelada en la compra.',
+  })
+  @IsOptional()
+  @IsUUID()
+  paymentTermId?: string;
+
+  @ApiPropertyOptional({
     example: 'USD',
     description:
       'Moneda del documento (ISO 4217, 3 letras). Por defecto la moneda de la empresa. Los importes de la solicitud (costo unitario, crédito fiscal) están en esta moneda.',

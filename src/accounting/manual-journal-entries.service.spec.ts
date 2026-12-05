@@ -115,6 +115,9 @@ function createAuditServiceMock() {
 function createAccountingEngineMock() {
   return {
     postManualEntry: jest.fn<Promise<unknown>, [unknown, unknown]>(),
+    accountsTouchControl: jest
+      .fn<Promise<boolean>, [unknown, unknown]>()
+      .mockResolvedValue(false),
     reverseOriginalForSource: jest.fn<Promise<unknown>, [unknown, unknown]>(),
   };
 }

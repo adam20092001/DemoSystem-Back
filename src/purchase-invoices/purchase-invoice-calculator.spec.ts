@@ -185,6 +185,56 @@ describe('calculatePurchaseInvoiceTotals', () => {
   });
 });
 
+describe('buildPurchaseRecognitionLines — categorías de gasto (R7)', () => {
+  it('un gasto con categoría debita la cuenta de la categoría y no PURCHASE_OPERATING_EXPENSE; sigue cuadrando', () => {
+    const lines = buildPurchaseRecognitionLines([
+      {
+        purchasePurpose: PurchasePurpose.OPERATING_EXPENSE,
+        expenseAccountId: 'acct-servicios',
+        taxableBaseAmount: d('100.00'),
+        taxAmount: d('18.00'),
+        creditableTaxAmount: d('18.00'),
+      },
+      {
+        purchasePurpose: PurchasePurpose.OPERATING_EXPENSE,
+        expenseAccountId: 'acct-servicios',
+        taxableBaseAmount: d('50.00'),
+        taxAmount: d('0.00'),
+        creditableTaxAmount: d('0.00'),
+      },
+      {
+        purchasePurpose: PurchasePurpose.OPERATING_EXPENSE,
+        taxableBaseAmount: d('20.00'),
+        taxAmount: d('0.00'),
+        creditableTaxAmount: d('0.00'),
+      },
+      {
+        purchasePurpose: PurchasePurpose.FIXED_ASSET,
+        taxableBaseAmount: d('300.00'),
+        taxAmount: d('0.00'),
+        creditableTaxAmount: d('0.00'),
+      },
+    ]);
+    const byAccount = lines.find((l) => l.accountId === 'acct-servicios');
+    expect(byAccount?.debitAmount).toEqual(d('150.00'));
+    expect(byAccount?.systemKey).toBeUndefined();
+    expect(
+      lines.find(
+        (l) => l.systemKey === AccountingSystemKey.PURCHASE_OPERATING_EXPENSE,
+      )?.debitAmount,
+    ).toEqual(d('20.00'));
+    expect(
+      lines.find(
+        (l) => l.systemKey === AccountingSystemKey.PURCHASE_FIXED_ASSET,
+      )?.debitAmount,
+    ).toEqual(d('300.00'));
+    const debit = lines.reduce((s, l) => s.plus(l.debitAmount), d('0'));
+    const credit = lines.reduce((s, l) => s.plus(l.creditAmount), d('0'));
+    expect(debit.equals(credit)).toBe(true);
+    expect(credit).toEqual(d('488.00'));
+  });
+});
+
 describe('buildPurchaseRecognitionLines', () => {
   it('una línea TAXED+TAX_EXCLUDED totalmente creditable: destino + VAT_RECEIVABLE + ACCOUNTS_PAYABLE, cuadrado', () => {
     const lines = buildPurchaseRecognitionLines([

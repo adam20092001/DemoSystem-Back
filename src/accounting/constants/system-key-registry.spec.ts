@@ -6,7 +6,7 @@ describe('SYSTEM_KEY_REGISTRY', () => {
     const enumValues = Object.values(AccountingSystemKey).sort();
     const registered = SYSTEM_KEY_REGISTRY.map((d) => d.key).sort();
     expect(registered).toEqual(enumValues);
-    expect(registered).toHaveLength(18);
+    expect(registered).toHaveLength(35);
   });
 
   it('no repite claves y toda clave declara tipos compatibles', () => {

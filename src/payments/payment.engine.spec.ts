@@ -121,9 +121,24 @@ function createTxMock() {
       create: jest.fn<Promise<unknown>, [Record<string, unknown>]>(),
       update: jest.fn<Promise<unknown>, [Record<string, unknown>]>(),
       aggregate: jest.fn<Promise<unknown>, [Record<string, unknown>]>(),
+      findUnique: jest
+        .fn<Promise<unknown>, [Record<string, unknown>]>()
+        .mockResolvedValue({ salesAdjustmentId: null }),
     },
     sale: {
       update: jest.fn<Promise<unknown>, [Record<string, unknown>]>(),
+    },
+    // R7: resolución de cuenta financiera (sin fondo ni cuenta por defecto en estas pruebas).
+    financialAccount: {
+      findFirst: jest.fn<Promise<unknown>, [unknown]>().mockResolvedValue(null),
+      findUnique: jest
+        .fn<Promise<unknown>, [unknown]>()
+        .mockResolvedValue(null),
+    },
+    paymentMethod: {
+      findUnique: jest
+        .fn<Promise<unknown>, [unknown]>()
+        .mockResolvedValue({ defaultFinancialAccountId: null }),
     },
   };
 }

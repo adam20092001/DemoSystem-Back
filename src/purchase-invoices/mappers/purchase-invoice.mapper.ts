@@ -28,6 +28,9 @@ export const PURCHASE_INVOICE_LINE_SAFE_SELECT = {
   creditableTaxAmountOriginal: true,
   lineTotalOriginal: true,
   isReceiptEligible: true,
+  expenseCategoryId: true,
+  expenseCategoryCodeSnapshot: true,
+  expenseCategoryNameSnapshot: true,
 } satisfies Prisma.PurchaseInvoiceLineSelect;
 
 export const PURCHASE_INVOICE_SAFE_SELECT = {
@@ -41,6 +44,9 @@ export const PURCHASE_INVOICE_SAFE_SELECT = {
   accountingDate: true,
   dueDate: true,
   paymentTermsDays: true,
+  paymentTermId: true,
+  paymentTermCodeSnapshot: true,
+  paymentTermNameSnapshot: true,
   currencyCode: true,
   baseCurrencyCode: true,
   exchangeRate: true,
@@ -101,6 +107,9 @@ function toSafePurchaseInvoiceLine(
     baseCreditableTaxAmount: row.creditableTaxAmount.toFixed(2),
     baseLineTotal: row.lineTotal.toFixed(2),
     isReceiptEligible: row.isReceiptEligible,
+    expenseCategoryId: row.expenseCategoryId,
+    expenseCategoryCode: row.expenseCategoryCodeSnapshot,
+    expenseCategoryName: row.expenseCategoryNameSnapshot,
   };
 }
 
@@ -118,6 +127,9 @@ export function toSafePurchaseInvoice(
     accountingDate: fromPrismaDate(row.accountingDate),
     dueDate: row.dueDate !== null ? fromPrismaDate(row.dueDate) : null,
     paymentTermsDays: row.paymentTermsDays,
+    paymentTermId: row.paymentTermId,
+    paymentTermCode: row.paymentTermCodeSnapshot,
+    paymentTermName: row.paymentTermNameSnapshot,
     currencyCode: row.currencyCode,
     baseCurrencyCode: row.baseCurrencyCode,
     exchangeRate: row.exchangeRate.toFixed(),

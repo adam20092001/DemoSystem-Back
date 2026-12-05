@@ -32,6 +32,21 @@ function createTxMock() {
       aggregate: jest.fn<Promise<unknown>, [unknown]>(),
       groupBy: jest.fn<Promise<unknown[]>, [unknown]>(),
     },
+    // R7: modelos consultados por el motor (sin capas, ajustes ni capitalizaciones en estos casos).
+    inventoryCostAdjustment: {
+      aggregate: jest
+        .fn<Promise<unknown>, [unknown]>()
+        .mockResolvedValue({ _sum: { amount: null } }),
+    },
+    inventoryCostLayer: {
+      findFirst: jest.fn<Promise<unknown>, [unknown]>().mockResolvedValue(null),
+    },
+    importCostCapitalizationLine: {
+      findFirst: jest.fn<Promise<unknown>, [unknown]>().mockResolvedValue(null),
+    },
+    inventoryCostLayerConsumption: {
+      findMany: jest.fn<Promise<unknown[]>, [unknown]>().mockResolvedValue([]),
+    },
   };
 }
 

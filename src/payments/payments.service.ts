@@ -86,6 +86,54 @@ export class PaymentsService {
    * `createdByUserId` del Payment sigue siendo el actor real, nunca el
    * criterio de permiso.
    */
+  /** R7 (D-01): valida que el equivalente funcional coincida con importe original × tipo de cambio. */
+  private parseOriginal(
+    input: RegisterPaymentInput,
+    amount: Prisma.Decimal,
+  ): {
+    amount: Prisma.Decimal;
+    currencyCode: string;
+    exchangeRate: Prisma.Decimal;
+  } | null {
+    const { originalAmount, originalCurrencyCode, exchangeRate } = input;
+    if (
+      originalAmount === undefined &&
+      originalCurrencyCode === undefined &&
+      exchangeRate === undefined
+    ) {
+      return null;
+    }
+    if (
+      originalAmount === undefined ||
+      originalCurrencyCode === undefined ||
+      exchangeRate === undefined
+    ) {
+      throw new BadRequestException(
+        'Un cobro en moneda extranjera requiere importe original, moneda y tipo de cambio',
+      );
+    }
+    const original = new Prisma.Decimal(originalAmount);
+    const rate = new Prisma.Decimal(exchangeRate);
+    if (original.lessThanOrEqualTo(0) || rate.lessThanOrEqualTo(0)) {
+      throw new BadRequestException(
+        'Importe original y tipo de cambio deben ser positivos',
+      );
+    }
+    const expected = original
+      .mul(rate)
+      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+    if (!expected.equals(amount)) {
+      throw new BadRequestException(
+        `El equivalente en moneda funcional (${amount.toFixed(2)}) no coincide con importe original × tipo de cambio (${expected.toFixed(2)})`,
+      );
+    }
+    return {
+      amount: original,
+      currencyCode: originalCurrencyCode.toUpperCase(),
+      exchangeRate: rate,
+    };
+  }
+
   async register(
     input: RegisterPaymentInput & { actorRole: SaleAccessRequester['role'] },
   ): Promise<PaymentMutationResult> {
@@ -119,6 +167,8 @@ export class PaymentsService {
       }
 
       const payment = await this.paymentEngine.register(tx, {
+        financialAccountId: input.financialAccountId ?? null,
+        original: this.parseOriginal(input, amount),
         saleId: sale.id,
         saleNumber: sale.number,
         method: input.method,

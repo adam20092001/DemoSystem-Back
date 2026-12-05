@@ -136,11 +136,15 @@ export function valuationEventSign(
   sourceType: InventoryValuationSourceType,
   eventType: InventoryValuationEventType,
 ): 1 | -1 {
-  const isEntryDirection =
-    (sourceType === InventoryValuationSourceType.PURCHASE_RECEIPT &&
-      eventType === InventoryValuationEventType.ORIGINAL) ||
-    (sourceType === InventoryValuationSourceType.SALE &&
-      eventType === InventoryValuationEventType.REVERSAL);
+  // R7: OPENING y ADJUSTMENT_IN son entradas; ADJUSTMENT_OUT es una salida (sus REVERSAL invierten).
+  const isEntrySource =
+    sourceType === InventoryValuationSourceType.PURCHASE_RECEIPT ||
+    sourceType === InventoryValuationSourceType.OPENING ||
+    sourceType === InventoryValuationSourceType.ADJUSTMENT_IN ||
+    sourceType === InventoryValuationSourceType.SALE_RETURN;
+  const isEntryDirection = isEntrySource
+    ? eventType === InventoryValuationEventType.ORIGINAL
+    : eventType === InventoryValuationEventType.REVERSAL;
   return isEntryDirection ? 1 : -1;
 }
 

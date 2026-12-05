@@ -9,7 +9,6 @@ import {
   PurchasePurpose,
   Prisma,
 } from '@prisma/client';
-import { AccountingLineInput } from '../accounting/types/accounting-line';
 
 const ZERO = new Prisma.Decimal(0);
 const ONE = new Prisma.Decimal(1);
@@ -37,6 +36,9 @@ export const PURCHASE_PURPOSE_TO_SYSTEM_KEY: Readonly<
   [PurchasePurpose.OPERATING_EXPENSE]:
     AccountingSystemKey.PURCHASE_OPERATING_EXPENSE,
   [PurchasePurpose.OTHER]: AccountingSystemKey.PURCHASE_OTHER,
+  // R7: factura de gastos de importación; la cuenta puente se capitaliza luego a inventario/costo.
+  [PurchasePurpose.IMPORT_COST]:
+    AccountingSystemKey.PURCHASE_IMPORT_COST_CLEARING,
 };
 
 /**
@@ -277,6 +279,11 @@ export function calculatePurchaseInvoiceTotals(
 
 export interface PurchaseRecognitionLineInput {
   purchasePurpose: PurchasePurpose;
+  /**
+   * R7: cuenta de la categoría de gasto de la línea (solo líneas OPERATING_EXPENSE con categoría).
+   * Cuando existe, el débito de esa línea va a esa cuenta y no a la clave PURCHASE_OPERATING_EXPENSE.
+   */
+  expenseAccountId?: string | null;
   taxableBaseAmount: Prisma.Decimal;
   taxAmount: Prisma.Decimal;
   creditableTaxAmount: Prisma.Decimal;
@@ -298,26 +305,38 @@ export interface PurchaseRecognitionLineInput {
  * para una entrada bien formada — y si falla, es la defensa en profundidad
  * correcta contra un invariante roto, nunca un caso de negocio esperado.
  */
+/** Línea del asiento de compra: resuelta por clave de sistema o, para gastos categorizados, por cuenta real. */
+export interface PurchaseRecognitionAccountingLine {
+  systemKey?: AccountingSystemKey;
+  accountId?: string;
+  debitAmount: Prisma.Decimal;
+  creditAmount: Prisma.Decimal;
+}
+
 export function buildPurchaseRecognitionLines(
   lines: ReadonlyArray<PurchaseRecognitionLineInput>,
-): AccountingLineInput[] {
+): PurchaseRecognitionAccountingLine[] {
   if (lines.length === 0) {
     throw new InternalServerErrorException(
       'Una factura de compra requiere al menos una línea para contabilizarse',
     );
   }
 
-  const destinationTotals = new Map<AccountingSystemKey, Prisma.Decimal>();
+  // Clave del grupo: la clave de sistema del propósito o, para gastos categorizados, `account:<id>`.
+  const destinationTotals = new Map<string, Prisma.Decimal>();
   let totalCreditableTax = ZERO;
   let totalPayable = ZERO;
 
   for (const line of lines) {
     const nonCreditable = line.taxAmount.minus(line.creditableTaxAmount);
     const destinationAmount = line.taxableBaseAmount.plus(nonCreditable);
-    const systemKey = PURCHASE_PURPOSE_TO_SYSTEM_KEY[line.purchasePurpose];
+    const groupKey =
+      line.expenseAccountId !== undefined && line.expenseAccountId !== null
+        ? `account:${line.expenseAccountId}`
+        : PURCHASE_PURPOSE_TO_SYSTEM_KEY[line.purchasePurpose];
     destinationTotals.set(
-      systemKey,
-      (destinationTotals.get(systemKey) ?? ZERO).plus(destinationAmount),
+      groupKey,
+      (destinationTotals.get(groupKey) ?? ZERO).plus(destinationAmount),
     );
     totalCreditableTax = totalCreditableTax.plus(line.creditableTaxAmount);
     totalPayable = totalPayable
@@ -331,10 +350,22 @@ export function buildPurchaseRecognitionLines(
     );
   }
 
-  const result: AccountingLineInput[] = [];
-  for (const [systemKey, amount] of destinationTotals) {
+  const result: PurchaseRecognitionAccountingLine[] = [];
+  for (const [groupKey, amount] of destinationTotals) {
     if (amount.greaterThan(0)) {
-      result.push({ systemKey, debitAmount: amount, creditAmount: ZERO });
+      if (groupKey.startsWith('account:')) {
+        result.push({
+          accountId: groupKey.slice('account:'.length),
+          debitAmount: amount,
+          creditAmount: ZERO,
+        });
+      } else {
+        result.push({
+          systemKey: groupKey as AccountingSystemKey,
+          debitAmount: amount,
+          creditAmount: ZERO,
+        });
+      }
     }
   }
   if (totalCreditableTax.greaterThan(0)) {

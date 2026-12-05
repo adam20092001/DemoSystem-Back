@@ -1,4 +1,4 @@
-import { RoleName } from '@prisma/client';
+import { Prisma, RoleName } from '@prisma/client';
 
 export interface CreateSupplierPaymentAllocationInput {
   purchaseInvoiceId: string;
@@ -13,6 +13,19 @@ export interface CreateSupplierPaymentAllocationInput {
  * un error de captura en una sola línea nunca pase inadvertido).
  */
 export interface CreateSupplierPaymentInput {
+  /** R7: cuenta financiera que paga (explícita > por defecto del método > cuenta de sistema). */
+  financialAccountId?: string;
+  /** R7: uso interno (aplicación de anticipos/ajustes de compra). Nunca lo envía un cliente HTTP. */
+  internalCredit?: {
+    methodCode: string;
+    supplierAdvanceId?: string;
+    purchaseAdjustmentId?: string;
+    /** R7 (cierre): devolución a proveedor que se regulariza; el crédito va a su cuenta de regularización. */
+    purchaseReturnId?: string;
+    creditAccountId?: string;
+  };
+  /** R7: transacción del llamador (bloqueo del anticipo y atomicidad). */
+  tx?: Prisma.TransactionClient;
   supplierId: string;
   paymentDate?: string;
   amount: string;

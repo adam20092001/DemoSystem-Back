@@ -26,5 +26,7 @@ import { SupplierPaymentsService } from './supplier-payments.service';
     AccountsPayableService,
     ExcelExportService,
   ],
+  // R7: SupplierPaymentsService se reutiliza desde Contabilidad integrada (aplicación de anticipos y ajustes).
+  exports: [SupplierPaymentsService],
 })
 export class SupplierPaymentsModule {}

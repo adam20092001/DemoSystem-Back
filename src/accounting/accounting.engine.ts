@@ -41,6 +41,7 @@ import {
 } from './accounting-calculator';
 import {
   PostCogsRecognitionCommand,
+  PostGenericEntryCommand,
   PostClosingEntryCommand,
   PostManualEntryCommand,
   PostPaymentCollectionCommand,
@@ -247,6 +248,13 @@ export class AccountingEngine {
         sourceId: command.draftId,
         entryKind: manualKind,
         relatedEntryId: command.relatedEntryId ?? null,
+        touchesControlAccount:
+          manualSourceType === AccountingSourceType.MANUAL
+            ? await this.accountsTouchControl(
+                tx,
+                resolvedLines.map((l) => l.accountId),
+              )
+            : false,
         eventType: AccountingEventType.ORIGINAL,
         description: command.description,
         postedAt: new Date(),
@@ -339,14 +347,43 @@ export class AccountingEngine {
 
     const accountsBySystemKey = await this.resolvePurchaseDestinationAccounts(
       tx,
-      command.lines.map((line) => line.systemKey),
+      command.lines
+        .map((line) => line.systemKey)
+        .filter((key): key is AccountingSystemKey => key !== undefined),
     );
+    // R7: cuentas de categorías de gasto (líneas por accountId): deben ser de gasto/costo, activas y de movimiento.
+    const explicitIds = Array.from(
+      new Set(
+        command.lines
+          .map((line) => line.accountId)
+          .filter((id): id is string => id !== undefined),
+      ),
+    );
+    const explicitAccounts =
+      explicitIds.length > 0
+        ? await tx.account.findMany({ where: { id: { in: explicitIds } } })
+        : [];
+    for (const id of explicitIds) {
+      const account = explicitAccounts.find((a) => a.id === id);
+      if (
+        account === undefined ||
+        account.status !== AccountStatus.ACTIVE ||
+        !account.isPostable ||
+        !['EXPENSE', 'COST'].includes(account.type)
+      ) {
+        throw new ConflictException(
+          'La cuenta de la categoría de gasto ya no es válida (debe ser de gasto o costo, activa y de movimiento)',
+        );
+      }
+    }
     const resolvedLines: ResolvedAccountingLine[] = command.lines.map(
       (line) => ({
-        accountId: this.requirePurchaseAccount(
-          accountsBySystemKey,
-          line.systemKey,
-        ).id,
+        accountId:
+          line.accountId ??
+          this.requirePurchaseAccount(
+            accountsBySystemKey,
+            line.systemKey as AccountingSystemKey,
+          ).id,
         debitAmount: line.debitAmount,
         creditAmount: line.creditAmount,
       }),
@@ -576,11 +613,21 @@ export class AccountingEngine {
 
     const cashBankSystemKey =
       ACCOUNTING_DESTINATION_TO_SYSTEM_KEY[command.accountingDestination];
-    const systemAccounts = await this.resolveAccounts(tx, [cashBankSystemKey]);
-    const cashBankAccount = this.requireAccount(
-      systemAccounts,
-      cashBankSystemKey,
-    );
+    let cashBankAccount: Account;
+    if (command.creditAccountId !== undefined) {
+      const byId = await this.resolveManualAccounts(tx, [
+        command.creditAccountId,
+      ]);
+      cashBankAccount = this.requireManualAccount(
+        byId,
+        command.creditAccountId,
+      );
+    } else {
+      const systemAccounts = await this.resolveAccounts(tx, [
+        cashBankSystemKey,
+      ]);
+      cashBankAccount = this.requireAccount(systemAccounts, cashBankSystemKey);
+    }
 
     const liabilityAccountsById = await this.resolveManualAccounts(
       tx,
@@ -906,6 +953,11 @@ export class AccountingEngine {
       case AccountingSourceType.COGS:
         description = buildCogsReversalDescription(command.sourceNumber);
         break;
+      default:
+        // R7: documentos nuevos (anticipos, ajustes, capitalización, tesorería, depreciación...)
+        // reutilizan la descripción del asiento original, igual que los asientos manuales.
+        description = buildManualReversalDescription(original.description);
+        break;
     }
     assertValidAccountingDescription(description);
 
@@ -1105,6 +1157,179 @@ export class AccountingEngine {
    * audita exactamente una vez. Único punto de la clase que hace INSERT en
    * accounting_entries/accounting_entry_lines.
    */
+  /**
+   * R7: posteo genérico de un asiento ORIGINAL para los documentos de Nivel 2. Reutiliza las
+   * mismas reglas del motor (partida doble, periodo OPEN, ejercicio abierto, numeración sin
+   * huecos, unicidad (sourceType, sourceId) ORIGINAL, auditoría). Las líneas se resuelven por
+   * `systemKey` o por `accountId`; las líneas en cero se descartan.
+   */
+  async postGeneric(
+    tx: Prisma.TransactionClient,
+    command: PostGenericEntryCommand,
+  ): Promise<PostedAccountingEntry> {
+    assertValidAccountingDescription(command.description);
+    const lines = command.lines.filter(
+      (l) => !l.debitAmount.isZero() || !l.creditAmount.isZero(),
+    );
+
+    const existing = await tx.accountingEntry.findFirst({
+      where: {
+        sourceType: command.sourceType,
+        sourceId: command.sourceId,
+        eventType: AccountingEventType.ORIGINAL,
+      },
+      select: { id: true },
+    });
+    if (existing !== null) {
+      throw new ConflictException(
+        'Ya existe un asiento contable ORIGINAL para este evento de negocio',
+      );
+    }
+
+    const keys = lines
+      .map((l) => l.systemKey)
+      .filter((k): k is AccountingSystemKey => k !== undefined);
+    const ids = lines
+      .map((l) => l.accountId)
+      .filter((i): i is string => i !== undefined);
+    const byKey =
+      keys.length > 0
+        ? await this.resolvePurchaseDestinationAccounts(tx, keys)
+        : new Map<AccountingSystemKey, Account>();
+    const byId =
+      ids.length > 0
+        ? await this.resolveManualAccounts(tx, ids)
+        : new Map<string, Account>();
+    const resolved: ResolvedAccountingLine[] = lines.map((l) => {
+      if ((l.systemKey === undefined) === (l.accountId === undefined)) {
+        throw new InternalServerErrorException(
+          'Una línea de asiento debe indicar exactamente systemKey o accountId',
+        );
+      }
+      const accountId =
+        l.systemKey !== undefined
+          ? this.requirePurchaseAccount(byKey, l.systemKey).id
+          : this.requireManualAccount(byId, l.accountId as string).id;
+      return {
+        accountId,
+        debitAmount: l.debitAmount,
+        creditAmount: l.creditAmount,
+      };
+    });
+    assertLinesBalanced(resolved);
+
+    let accountingDate: Date;
+    let periodId: string;
+    let journalNumber: number;
+    const postedAt = command.postedAt ?? new Date();
+    if (command.accountingDateOnly !== undefined) {
+      const parts = parseAccountingDateOnly(command.accountingDateOnly);
+      accountingDate = parts.accountingDate;
+      periodId = await this.resolveOpenPeriodIdForExplicitDate(
+        tx,
+        parts.year,
+        parts.month,
+      );
+      journalNumber = await this.incrementJournalNumber(
+        tx,
+        periodId,
+        parts.year,
+        parts.month,
+      );
+    } else {
+      ({ accountingDate, periodId, journalNumber } =
+        await this.resolvePeriodAndAssignNumber(tx, postedAt));
+    }
+
+    const created = await tx.accountingEntry.create({
+      data: {
+        sourceType: command.sourceType,
+        sourceId: command.sourceId,
+        eventType: AccountingEventType.ORIGINAL,
+        description: command.description,
+        postedAt,
+        accountingDate,
+        periodId,
+        journalNumber,
+        createdByUserId: command.actorUserId,
+        lineCount: resolved.length,
+        lines: {
+          create: resolved.map((line) => ({
+            accountId: line.accountId,
+            debitAmount: line.debitAmount,
+            creditAmount: line.creditAmount,
+          })),
+        },
+      },
+      select: ACCOUNTING_ENTRY_RESULT_SELECT,
+    });
+
+    await this.auditService.record({
+      userId: command.actorUserId,
+      module: 'ACCOUNTING',
+      action: AuditAction.ACCOUNTING_ENTRY_POSTED,
+      entityType: 'AccountingEntry',
+      entityId: created.id,
+      description: command.description,
+      metadata: {
+        entryId: created.id,
+        sourceType: created.sourceType,
+        sourceId: created.sourceId,
+        eventType: created.eventType,
+      },
+      ipAddress: command.ipAddress,
+      client: tx,
+    });
+
+    return created;
+  }
+
+  /**
+   * R7 (D-07): indica si alguna de las cuentas es de CONTROL (cuentas por cobrar/pagar, anticipos,
+   * efectivo/bancos, existencias, cuentas de cuentas financieras y de activos fijos). Un asiento
+   * manual que las toca queda marcado y aparece como causa en las conciliaciones.
+   */
+  async accountsTouchControl(
+    tx: Prisma.TransactionClient,
+    accountIds: string[],
+  ): Promise<boolean> {
+    if (accountIds.length === 0) {
+      return false;
+    }
+    const ids = Array.from(new Set(accountIds));
+    const [keyed, financial, categories, assetCats] = await Promise.all([
+      tx.account.count({
+        where: {
+          id: { in: ids },
+          systemKey: {
+            in: [
+              AccountingSystemKey.ACCOUNTS_RECEIVABLE,
+              AccountingSystemKey.ACCOUNTS_PAYABLE,
+              AccountingSystemKey.CUSTOMER_ADVANCES,
+              AccountingSystemKey.SUPPLIER_ADVANCES,
+              AccountingSystemKey.CASH,
+              AccountingSystemKey.BANK,
+              AccountingSystemKey.PURCHASE_RESALE_INVENTORY,
+              AccountingSystemKey.MERCHANDISE_IN_TRANSIT,
+              AccountingSystemKey.PURCHASE_IMPORT_COST_CLEARING,
+            ],
+          },
+        },
+      }),
+      tx.financialAccount.count({ where: { accountId: { in: ids } } }),
+      tx.category.count({ where: { inventoryAccountId: { in: ids } } }),
+      tx.fixedAssetCategory.count({
+        where: {
+          OR: [
+            { assetAccountId: { in: ids } },
+            { accumulatedAccountId: { in: ids } },
+          ],
+        },
+      }),
+    ]);
+    return keyed + financial + categories + assetCats > 0;
+  }
+
   private async postOriginal(
     tx: Prisma.TransactionClient,
     input: {

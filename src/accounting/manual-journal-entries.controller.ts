@@ -31,6 +31,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
 import { PaginatedResult } from '../common/types/paginated-result';
 import { COOKIE_AUTH_NAME } from '../config/swagger';
+import { PostManualDraftDto } from './dto/post-manual-draft.dto';
 import { CreateManualJournalDraftDto } from './dto/create-manual-journal-draft.dto';
 import { ListManualJournalDraftsQueryDto } from './dto/list-manual-journal-drafts-query.dto';
 import {
@@ -182,10 +183,12 @@ export class ManualJournalEntriesController {
   @HttpCode(HttpStatus.OK)
   post(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PostManualDraftDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() request: Request,
   ): Promise<SafeManualJournalDraft> {
     return this.manualJournalEntriesService.postDraft({
+      controlAccountReason: dto.controlAccountReason,
       draftId: id,
       requesterRole: actor.role,
       actorUserId: actor.id,

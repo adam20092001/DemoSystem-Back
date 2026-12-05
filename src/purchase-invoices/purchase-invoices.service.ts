@@ -156,6 +156,9 @@ interface PreparedLine {
   unitNameSnapshot: string | null;
   acquisitionKind: PurchaseAcquisitionKind;
   purchasePurpose: PurchasePurpose;
+  expenseCategoryId: string | null;
+  expenseCategoryCodeSnapshot: string | null;
+  expenseCategoryNameSnapshot: string | null;
   quantity: Prisma.Decimal;
   /** Moneda de la EMPRESA (contable). */
   unitCost: Prisma.Decimal;
@@ -288,7 +291,7 @@ export class PurchaseInvoicesService {
       input.accountingDate ?? businessToday(),
       'accountingDate',
     );
-    const dueDate =
+    let dueDate =
       input.dueDate !== undefined
         ? this.normalizeDateOnly(input.dueDate, 'dueDate')
         : null;
@@ -339,6 +342,31 @@ export class PurchaseInvoicesService {
       );
       const totals = this.totalsOf(lines);
 
+      // R7: la condición de pago calcula el vencimiento y se congela (código, nombre y días).
+      let termFields: {
+        paymentTermId: string | null;
+        paymentTermCodeSnapshot: string | null;
+        paymentTermNameSnapshot: string | null;
+      } = {
+        paymentTermId: null,
+        paymentTermCodeSnapshot: null,
+        paymentTermNameSnapshot: null,
+      };
+      let paymentTermsDays: number | null = input.paymentTermsDays ?? null;
+      if (input.paymentTermId !== undefined) {
+        const resolved = await this.resolvePaymentTerm(tx, {
+          paymentTermId: input.paymentTermId,
+          issueDate,
+          dueDate: input.dueDate,
+          paymentTermsDays: input.paymentTermsDays,
+        });
+        termFields = resolved.fields;
+        paymentTermsDays = resolved.days;
+        dueDate = resolved.dueDate;
+      } else {
+        this.assertDueDateNotBeforeIssue(issueDate, dueDate);
+      }
+
       const created = await tx.purchaseInvoice.create({
         data: {
           supplierId: input.supplierId,
@@ -349,7 +377,8 @@ export class PurchaseInvoicesService {
           registrationDate,
           accountingDate,
           dueDate,
-          paymentTermsDays: input.paymentTermsDays ?? null,
+          paymentTermsDays,
+          ...termFields,
           currencyCode: currency.currencyCode,
           baseCurrencyCode: currency.baseCurrencyCode,
           exchangeRate: currency.exchangeRate,
@@ -408,6 +437,7 @@ export class PurchaseInvoicesService {
       input.accountingDate !== undefined ||
       input.dueDate !== undefined ||
       input.paymentTermsDays !== undefined ||
+      input.paymentTermId !== undefined ||
       input.currencyCode !== undefined ||
       input.exchangeRate !== undefined ||
       input.exchangeRateDate !== undefined ||
@@ -463,6 +493,86 @@ export class PurchaseInvoicesService {
       }
       if (input.paymentTermsDays !== undefined) {
         data.paymentTermsDays = input.paymentTermsDays;
+      }
+
+      // R7: coherencia condición de pago ↔ fecha de emisión ↔ vencimiento.
+      const currentHeader = await tx.purchaseInvoice.findUniqueOrThrow({
+        where: { id: locked.id },
+        select: {
+          issueDate: true,
+          dueDate: true,
+          paymentTermId: true,
+          paymentTermsDays: true,
+        },
+      });
+      const effectiveIssue =
+        input.issueDate !== undefined
+          ? this.normalizeDateOnly(input.issueDate, 'issueDate')
+          : currentHeader.issueDate;
+      if (input.paymentTermId === null) {
+        // Retirar la condición: se conserva el vencimiento vigente y los días congelados.
+        data.paymentTerm = { disconnect: true };
+        data.paymentTermCodeSnapshot = null;
+        data.paymentTermNameSnapshot = null;
+        if (input.dueDate === undefined) {
+          this.assertDueDateNotBeforeIssue(
+            effectiveIssue,
+            currentHeader.dueDate,
+          );
+        }
+      } else if (input.paymentTermId !== undefined) {
+        const resolved = await this.resolvePaymentTerm(tx, {
+          paymentTermId: input.paymentTermId,
+          issueDate: effectiveIssue,
+          dueDate: input.dueDate === null ? undefined : input.dueDate,
+          paymentTermsDays:
+            input.paymentTermsDays === null
+              ? undefined
+              : input.paymentTermsDays,
+        });
+        data.paymentTerm = { connect: { id: resolved.fields.paymentTermId! } };
+        data.paymentTermCodeSnapshot = resolved.fields.paymentTermCodeSnapshot;
+        data.paymentTermNameSnapshot = resolved.fields.paymentTermNameSnapshot;
+        data.paymentTermsDays = resolved.days;
+        data.dueDate = resolved.dueDate;
+      } else if (currentHeader.paymentTermId !== null) {
+        // Condición vigente (sus días están congelados en la compra): el vencimiento sigue a la emisión.
+        const frozenDays = currentHeader.paymentTermsDays ?? 0;
+        const recomputed = this.addDays(effectiveIssue, frozenDays);
+        const requestedDue =
+          input.dueDate === undefined || input.dueDate === null
+            ? null
+            : this.normalizeDateOnly(input.dueDate, 'dueDate');
+        if (
+          requestedDue !== null &&
+          requestedDue.getTime() !== recomputed.getTime()
+        ) {
+          throw new BusinessConflictException({
+            message:
+              'El vencimiento no coincide con la condición de pago aplicada. Retire la condición para fijar una fecha manual.',
+            code: 'PAYMENT_TERM_DUE_DATE_MISMATCH',
+            field: 'dueDate',
+          });
+        }
+        if (
+          input.paymentTermsDays !== undefined &&
+          input.paymentTermsDays !== frozenDays
+        ) {
+          throw new BusinessConflictException({
+            message:
+              'Los días no coinciden con la condición de pago aplicada. Retire la condición para fijar otros días.',
+            code: 'PAYMENT_TERM_DAYS_MISMATCH',
+            field: 'paymentTermsDays',
+          });
+        }
+        data.dueDate = recomputed;
+      } else if (input.dueDate !== undefined && input.dueDate !== null) {
+        this.assertDueDateNotBeforeIssue(
+          effectiveIssue,
+          this.normalizeDateOnly(input.dueDate, 'dueDate'),
+        );
+      } else if (input.issueDate !== undefined) {
+        this.assertDueDateNotBeforeIssue(effectiveIssue, currentHeader.dueDate);
       }
 
       // R4: moneda/tasa/fecha de tasa (solo en DRAFT; se congelan al confirmar).
@@ -624,6 +734,13 @@ export class PurchaseInvoicesService {
         where: { id: locked.id },
         select: PURCHASE_INVOICE_SAFE_SELECT,
       });
+      // Las cuotas existentes deben seguir cuadrando con el total y la emisión (nunca quedan desfasadas en silencio).
+      await this.assertInstallmentsConsistent(
+        tx,
+        locked.id,
+        effectiveIssue,
+        updated.totalAmountOriginal,
+      );
 
       await this.auditService.record({
         userId: input.actorUserId,
@@ -725,8 +842,63 @@ export class PurchaseInvoicesService {
         });
       }
 
+      await this.assertInstallmentsConsistent(
+        tx,
+        invoice.id,
+        invoice.issueDate,
+        invoice.totalAmountOriginal,
+      );
+
+      // R7: las categorías se revalidan al confirmar (pudieron desactivarse o reasignarse desde el borrador);
+      // la cuenta vigente de cada categoría define el débito y el nombre/código se refrescan en la línea.
+      const confirmCategoryIds = Array.from(
+        new Set(
+          invoice.lines
+            .map((line) => line.expenseCategoryId)
+            .filter((id): id is string => !!id),
+        ),
+      );
+      const confirmCategories =
+        confirmCategoryIds.length > 0
+          ? await tx.expenseCategory.findMany({
+              where: { id: { in: confirmCategoryIds } },
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                active: true,
+                accountId: true,
+              },
+            })
+          : [];
+      const confirmCategoryById = new Map(
+        confirmCategories.map((c) => [c.id, c]),
+      );
+      for (const line of invoice.lines) {
+        if (!line.expenseCategoryId) continue;
+        const category = confirmCategoryById.get(line.expenseCategoryId);
+        if (category === undefined || !category.active) {
+          throw new BusinessConflictException({
+            message: `No se puede confirmar: la categoría de gasto ${category?.code ?? line.expenseCategoryCodeSnapshot ?? ''} ya no está activa. Edite la línea y elija otra.`,
+            code: 'EXPENSE_CATEGORY_INACTIVE',
+            field: 'expenseCategoryId',
+          });
+        }
+        await tx.purchaseInvoiceLine.update({
+          where: { id: line.id },
+          data: {
+            expenseCategoryCodeSnapshot: category.code,
+            expenseCategoryNameSnapshot: category.name,
+          },
+        });
+      }
+
       const recognitionLines = buildPurchaseRecognitionLines(
         invoice.lines.map((line) => ({
+          expenseAccountId: line.expenseCategoryId
+            ? (confirmCategoryById.get(line.expenseCategoryId)?.accountId ??
+              null)
+            : null,
           purchasePurpose: line.purchasePurpose,
           taxableBaseAmount: line.taxableBaseAmount,
           taxAmount: line.taxAmount,
@@ -986,6 +1158,60 @@ export class PurchaseInvoicesService {
       }
     }
 
+    // R7: categorías de gasto por línea. Solo gastos operativos y nunca bienes de catálogo (mercadería),
+    // activos fijos ni costos de importación: la categoría decide la cuenta de gasto, no el destino del bien.
+    const categoryIds = Array.from(
+      new Set(
+        lines
+          .map((line) => line.expenseCategoryId)
+          .filter((id): id is string => id !== undefined),
+      ),
+    );
+    const categories =
+      categoryIds.length > 0
+        ? await tx.expenseCategory.findMany({
+            where: { id: { in: categoryIds } },
+            select: { id: true, code: true, name: true, active: true },
+          })
+        : [];
+    const categoriesById = new Map(categories.map((c) => [c.id, c]));
+    lines.forEach((line, index) => {
+      if (line.expenseCategoryId === undefined) return;
+      const field = `lines[${index}].expenseCategoryId`;
+      if (line.purchasePurpose !== PurchasePurpose.OPERATING_EXPENSE) {
+        throw new BusinessConflictException({
+          message:
+            'La categoría de gasto solo aplica a líneas con finalidad de gasto operativo (OPERATING_EXPENSE)',
+          code: 'EXPENSE_CATEGORY_PURPOSE_MISMATCH',
+          field,
+        });
+      }
+      if (
+        line.acquisitionKind === PurchaseAcquisitionKind.GOOD &&
+        line.productId !== undefined
+      ) {
+        throw new BusinessConflictException({
+          message:
+            'Un bien de catálogo no puede clasificarse como gasto categorizado: es mercadería o consumo con su propio tratamiento',
+          code: 'EXPENSE_CATEGORY_CATALOG_GOOD',
+          field,
+        });
+      }
+      const category = categoriesById.get(line.expenseCategoryId);
+      if (category === undefined) {
+        throw new BadRequestException(
+          `La categoría de gasto ${line.expenseCategoryId} no existe`,
+        );
+      }
+      if (!category.active) {
+        throw new BusinessConflictException({
+          message: `La categoría de gasto ${category.code} está inactiva`,
+          code: 'EXPENSE_CATEGORY_INACTIVE',
+          field,
+        });
+      }
+    });
+
     return lines.map((line) => {
       const product =
         line.productId !== undefined
@@ -1064,6 +1290,15 @@ export class PurchaseInvoicesService {
         unitNameSnapshot,
         acquisitionKind: line.acquisitionKind,
         purchasePurpose: line.purchasePurpose,
+        expenseCategoryId: line.expenseCategoryId ?? null,
+        expenseCategoryCodeSnapshot:
+          line.expenseCategoryId !== undefined
+            ? (categoriesById.get(line.expenseCategoryId)?.code ?? null)
+            : null,
+        expenseCategoryNameSnapshot:
+          line.expenseCategoryId !== undefined
+            ? (categoriesById.get(line.expenseCategoryId)?.name ?? null)
+            : null,
         quantity,
         unitCost: toBaseAmount(unitCostOriginal, currency.exchangeRate),
         unitCostOriginal,
@@ -1092,6 +1327,9 @@ export class PurchaseInvoicesService {
       unitNameSnapshot: line.unitNameSnapshot,
       acquisitionKind: line.acquisitionKind,
       purchasePurpose: line.purchasePurpose,
+      expenseCategoryId: line.expenseCategoryId,
+      expenseCategoryCodeSnapshot: line.expenseCategoryCodeSnapshot,
+      expenseCategoryNameSnapshot: line.expenseCategoryNameSnapshot,
       quantity: line.quantity,
       unitCost: line.unitCost,
       unitCostOriginal: line.unitCostOriginal,
@@ -1148,6 +1386,122 @@ export class PurchaseInvoicesService {
       return new Prisma.Decimal(raw);
     } catch {
       throw new BadRequestException(`${fieldName} no es un decimal válido`);
+    }
+  }
+
+  private addDays(date: Date, days: number): Date {
+    return new Date(date.getTime() + days * 86_400_000);
+  }
+
+  private assertDueDateNotBeforeIssue(
+    issueDate: Date,
+    dueDate: Date | null,
+  ): void {
+    if (dueDate !== null && dueDate.getTime() < issueDate.getTime()) {
+      throw new BusinessConflictException({
+        message: 'El vencimiento no puede ser anterior a la fecha de emisión',
+        code: 'DUE_DATE_BEFORE_ISSUE',
+        field: 'dueDate',
+      });
+    }
+  }
+
+  /**
+   * R7: resuelve la condición de pago activa y calcula el vencimiento = emisión + días. La condición queda
+   * congelada en la compra (código, nombre y días), de modo que editar o desactivar la configuración después
+   * nunca altera una compra ya registrada.
+   */
+  private async resolvePaymentTerm(
+    tx: Prisma.TransactionClient,
+    input: {
+      paymentTermId: string;
+      issueDate: Date;
+      dueDate?: string;
+      paymentTermsDays?: number;
+    },
+  ): Promise<{
+    fields: {
+      paymentTermId: string | null;
+      paymentTermCodeSnapshot: string | null;
+      paymentTermNameSnapshot: string | null;
+    };
+    days: number;
+    dueDate: Date;
+  }> {
+    const term = await tx.paymentTerm.findUnique({
+      where: { id: input.paymentTermId },
+    });
+    if (term === null) {
+      throw new BadRequestException(
+        `La condición de pago ${input.paymentTermId} no existe`,
+      );
+    }
+    if (!term.active) {
+      throw new BusinessConflictException({
+        message: `La condición de pago ${term.code} está inactiva`,
+        code: 'PAYMENT_TERM_INACTIVE',
+        field: 'paymentTermId',
+      });
+    }
+    const dueDate = this.addDays(input.issueDate, term.days);
+    if (
+      input.dueDate !== undefined &&
+      this.normalizeDateOnly(input.dueDate, 'dueDate').getTime() !==
+        dueDate.getTime()
+    ) {
+      throw new BusinessConflictException({
+        message: `El vencimiento debe ser emisión + ${term.days} días según la condición ${term.code}`,
+        code: 'PAYMENT_TERM_DUE_DATE_MISMATCH',
+        field: 'dueDate',
+      });
+    }
+    if (
+      input.paymentTermsDays !== undefined &&
+      input.paymentTermsDays !== term.days
+    ) {
+      throw new BusinessConflictException({
+        message: `Los días deben ser ${term.days} según la condición ${term.code}`,
+        code: 'PAYMENT_TERM_DAYS_MISMATCH',
+        field: 'paymentTermsDays',
+      });
+    }
+    return {
+      fields: {
+        paymentTermId: term.id,
+        paymentTermCodeSnapshot: term.code,
+        paymentTermNameSnapshot: term.name,
+      },
+      days: term.days,
+      dueDate,
+    };
+  }
+
+  /** R7: si la compra tiene cuotas, deben sumar exactamente el total y no vencer antes de la emisión. */
+  private async assertInstallmentsConsistent(
+    tx: Prisma.TransactionClient,
+    invoiceId: string,
+    issueDate: Date,
+    total: Prisma.Decimal,
+  ): Promise<void> {
+    const installments = await tx.purchaseInstallment.findMany({
+      where: { purchaseInvoiceId: invoiceId },
+      select: { amount: true, dueDate: true },
+    });
+    if (installments.length === 0) return;
+    const sum = installments.reduce(
+      (s, i) => s.plus(i.amount),
+      new Prisma.Decimal(0),
+    );
+    if (
+      !sum.equals(total) ||
+      installments.some((i) => i.dueDate.getTime() < issueDate.getTime())
+    ) {
+      throw new BusinessConflictException({
+        message:
+          'Las cuotas definidas ya no coinciden con el total o la fecha de emisión de la factura. Redefina las cuotas (o elimínelas) antes de continuar.',
+        code: 'INSTALLMENTS_INCONSISTENT',
+        field: 'installments',
+      });
     }
   }
 

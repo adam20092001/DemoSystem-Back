@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AccountingModule } from './accounting/accounting.module';
+import { AccountingIntegratedModule } from './accounting-integrated/accounting-integrated.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CategoriesModule } from './categories/categories.module';
@@ -56,6 +57,7 @@ import { UsersModule } from './users/users.module';
     PaymentMethodsModule,
     PaymentsModule,
     AccountingModule,
+    AccountingIntegratedModule,
     PurchaseInvoicesModule,
     PurchaseInvoiceAttachmentsModule,
     PurchaseReceiptsModule,

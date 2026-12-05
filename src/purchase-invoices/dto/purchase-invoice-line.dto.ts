@@ -65,6 +65,15 @@ export class CreatePurchaseInvoiceLineDto {
   @IsEnum(PurchasePurpose)
   purchasePurpose!: PurchasePurpose;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'R7: categoría de gasto (administrada en /payables/expense-categories). Solo válida con purchasePurpose=OPERATING_EXPENSE; el asiento usa la cuenta de la categoría en lugar de la clave PURCHASE_OPERATING_EXPENSE. Opcional: sin categoría se conserva el comportamiento anterior.',
+  })
+  @IsOptional()
+  @IsUUID()
+  expenseCategoryId?: string;
+
   @ApiProperty({ type: String, example: '10.000' })
   @IsString()
   @Matches(PURCHASE_QUANTITY_PATTERN, {
