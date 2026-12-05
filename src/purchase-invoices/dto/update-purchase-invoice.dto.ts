@@ -7,10 +7,12 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { CreatePurchaseInvoiceLineDto } from './purchase-invoice-line.dto';
@@ -67,6 +69,17 @@ export class UpdatePurchaseInvoiceDto {
   @Min(0)
   @Max(365)
   paymentTermsDays?: number | null;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'R7: condición de pago. null la retira (se conserva el vencimiento vigente). Recalcula el vencimiento si cambia issueDate.',
+  })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsUUID()
+  paymentTermId?: string | null;
 
   @ApiPropertyOptional({
     example: 'USD',

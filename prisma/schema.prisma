@@ -257,6 +257,29 @@ model User {
   discardedSireDemoProposals            SireDemoProposal[]             @relation("SireDemoProposalDiscardedBy")
 
   @@index([status])
+  exchangeRateCreatedBy ExchangeRate[] @relation("ExchangeRateCreatedBy")
+  financialAccountCustodianUser FinancialAccount[] @relation("FinancialAccountCustodian")
+  financialAccountCreatedBy FinancialAccount[] @relation("FinancialAccountCreatedBy")
+  treasuryTransactionCreatedBy TreasuryTransaction[] @relation("TreasuryTransactionCreatedBy")
+  bankStatementCreatedBy BankStatement[] @relation("BankStatementCreatedBy")
+  bankReconciliationMatchCreatedBy BankReconciliationMatch[] @relation("BankMatchCreatedBy")
+  customerAdvanceCreatedBy CustomerAdvance[] @relation("CustomerAdvanceCreatedBy")
+  customerAdvanceRefundCreatedBy CustomerAdvanceRefund[] @relation("CustomerAdvanceRefundCreatedBy")
+  salesAdjustmentCreatedBy SalesAdjustment[] @relation("SalesAdjustmentCreatedBy")
+  supplierAdvanceCreatedBy SupplierAdvance[] @relation("SupplierAdvanceCreatedBy")
+  supplierAdvanceRefundCreatedBy SupplierAdvanceRefund[] @relation("SupplierAdvanceRefundCreatedBy")
+  purchaseAdjustmentCreatedBy PurchaseAdjustment[] @relation("PurchaseAdjustmentCreatedBy")
+  inventoryOpeningValuationCreatedBy InventoryOpeningValuation[] @relation("InventoryOpeningCreatedBy")
+  inventoryValuationMethodChangeAuthorizedBy InventoryValuationMethodChange[] @relation("ValuationMethodChangeAuthorizedBy")
+  inventoryAdjustmentRequestRequestedBy InventoryAdjustmentRequest[] @relation("AdjustmentRequestedBy")
+  importExpenseCategoryPolicyUpdatedBy ImportExpenseCategoryPolicy[] @relation("ImportPolicyUpdatedBy")
+  importCostCapitalizationCreatedBy ImportCostCapitalization[] @relation("ImportCapitalizationCreatedBy")
+  fixedAssetCreatedBy FixedAsset[] @relation("FixedAssetCreatedBy")
+  depreciationRunCreatedBy DepreciationRun[] @relation("DepreciationRunCreatedBy")
+  fixedAssetDisposalCreatedBy FixedAssetDisposal[] @relation("FixedAssetDisposalCreatedBy")
+  fxRevaluationRunCreatedBy FxRevaluationRun[] @relation("FxRevaluationCreatedBy")
+  controlExceptionCreatedBy ControlException[] @relation("ControlExceptionCreatedBy")
+  purchaseReturnCreatedBy PurchaseReturn[] @relation("PurchaseReturnCreatedBy")
   @@map("users")
 }
 
@@ -302,6 +325,8 @@ model Category {
   // declarativa en el DSL.
   @@index([parentId])
   @@index([status])
+  inventoryAccountId String? @map("inventory_account_id") @db.Uuid
+  inventoryAccount Account? @relation("CategoryInventoryAccount", fields: [inventoryAccountId], references: [id], onDelete: Restrict)
   @@map("categories")
 }
 
@@ -384,6 +409,11 @@ model Product {
   @@index([status])
   @@index([productType])
   @@index([isInventoryTracked])
+  inventoryCostLayerProduct InventoryCostLayer[]
+  inventoryCostAdjustmentProduct InventoryCostAdjustment[]
+  inventoryOpeningValuationLineProduct InventoryOpeningValuationLine[]
+  inventoryValuationMethodChangeProduct InventoryValuationMethodChange[]
+  inventoryAdjustmentRequestProduct InventoryAdjustmentRequest[]
   @@map("products")
 }
 
@@ -548,6 +578,9 @@ model WarehouseLocation {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@unique([warehouseId, code])
+  salesAdjustmentLineLocation SalesAdjustmentLine[]
+  inventoryAdjustmentRequestLocation InventoryAdjustmentRequest[]
+  purchaseReturnLineLocation PurchaseReturnLine[]
   @@map("warehouse_locations")
 }
 
@@ -667,6 +700,11 @@ enum InventoryValuationEventType {
 enum InventoryValuationSourceType {
   PURCHASE_RECEIPT
   SALE
+  OPENING
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  SALE_RETURN
+  SUPPLIER_RETURN
 }
 
 /**
@@ -692,8 +730,8 @@ model InventoryValuation {
   // PurchaseReceiptsService/SalesService ya cortan el reintento antes de
   // generar un movimiento nuevo; esta unicidad es la segunda línea de
   // defensa en base de datos, mismo criterio que el resto del dominio).
-  inventoryMovementId String            @unique @map("inventory_movement_id") @db.Uuid
-  inventoryMovement   InventoryMovement @relation(fields: [inventoryMovementId], references: [id], onDelete: Restrict)
+  inventoryMovementId String?            @unique @map("inventory_movement_id") @db.Uuid
+  inventoryMovement   InventoryMovement? @relation(fields: [inventoryMovementId], references: [id], onDelete: Restrict)
 
   sourceType InventoryValuationSourceType @map("source_type")
 
@@ -768,6 +806,16 @@ model InventoryValuation {
   @@index([saleItemId])
   @@index([eventType, createdAt])
   @@index([sourceType, createdAt])
+  openingLineId String? @map("opening_line_id") @db.Uuid
+  openingLine InventoryOpeningValuationLine? @relation(fields: [openingLineId], references: [id], onDelete: Restrict)
+  adjustmentRequestId String? @map("adjustment_request_id") @db.Uuid
+  adjustmentRequest InventoryAdjustmentRequest? @relation(fields: [adjustmentRequestId], references: [id], onDelete: Restrict)
+  inventoryCostLayerConsumptionInventoryValuation InventoryCostLayerConsumption[]
+  salesAdjustmentLineId String? @map("sales_adjustment_line_id") @db.Uuid
+  salesAdjustmentLine SalesAdjustmentLine? @relation(fields: [salesAdjustmentLineId], references: [id], onDelete: Restrict)
+  purchaseReturnLineId String? @map("purchase_return_line_id") @db.Uuid
+  purchaseReturnLine PurchaseReturnLine? @relation(fields: [purchaseReturnLineId], references: [id], onDelete: Restrict)
+  costLayerReturns InventoryCostLayerReturn[]
   @@map("inventory_valuations")
 }
 
@@ -866,6 +914,8 @@ model Customer {
   // único parcial adicional para el genérico: code @unique +
   // customers_generic_code_consistency ya garantizan como máximo una fila.
   @@index([createdAt, id])
+  defaultCreditDays Int? @map("default_credit_days")
+  customerAdvanceCustomer CustomerAdvance[]
   @@map("customers")
 }
 
@@ -956,6 +1006,7 @@ model Supplier {
   // BTRIM()). Sin WHERE parcial: a diferencia de Customer, el documento
   // nunca es nulo aquí.
   @@index([createdAt, id])
+  supplierAdvanceSupplier SupplierAdvance[]
   @@map("suppliers")
 }
 
@@ -1003,6 +1054,7 @@ enum PurchasePurpose {
   FIXED_ASSET
   OPERATING_EXPENSE
   OTHER
+  IMPORT_COST
 }
 
 // Clasificación tributaria ESTRUCTURAL de la línea (qué dice el documento
@@ -1131,6 +1183,16 @@ model PurchaseInvoice {
   @@index([supplierId, createdAt])
   @@index([status, createdAt])
   @@index([createdAt, id])
+  paymentMode PurchasePaymentMode @default(CREDIT) @map("payment_mode")
+  paymentTermId String? @map("payment_term_id") @db.Uuid
+  paymentTermCodeSnapshot String? @map("payment_term_code_snapshot") @db.VarChar(30)
+  paymentTermNameSnapshot String? @map("payment_term_name_snapshot") @db.VarChar(80)
+  paymentTerm PaymentTerm? @relation(fields: [paymentTermId], references: [id], onDelete: Restrict)
+  immediateFinancialAccountId String? @map("immediate_financial_account_id") @db.Uuid
+  immediateFinancialAccount FinancialAccount? @relation(fields: [immediateFinancialAccountId], references: [id], onDelete: Restrict)
+  purchaseInstallmentPurchaseInvoice PurchaseInstallment[]
+  purchaseAdjustmentPurchaseInvoice PurchaseAdjustment[]
+  purchaseReturnPurchaseInvoice PurchaseReturn[]
   @@map("purchase_invoices")
 }
 
@@ -1222,6 +1284,11 @@ model PurchaseInvoiceLine {
   // posible con GOOD+productId) se agregan a mano en migration.sql.
   @@index([purchaseInvoiceId])
   @@index([productId])
+  expenseCategoryId String? @map("expense_category_id") @db.Uuid
+  expenseCategoryCodeSnapshot String? @map("expense_category_code_snapshot") @db.VarChar(30)
+  expenseCategoryNameSnapshot String? @map("expense_category_name_snapshot") @db.VarChar(100)
+  expenseCategory ExpenseCategory? @relation(fields: [expenseCategoryId], references: [id], onDelete: Restrict)
+  fixedAssetPurchaseInvoiceLine FixedAsset?
   @@map("purchase_invoice_lines")
 }
 
@@ -1295,6 +1362,7 @@ model PurchaseReceipt {
   @@unique([purchaseInvoiceId, idempotencyKey])
   @@index([purchaseInvoiceId, createdAt])
   @@index([status, createdAt])
+  purchaseReturnPurchaseReceipt PurchaseReturn[]
   @@map("purchase_receipts")
 }
 
@@ -1346,6 +1414,9 @@ model PurchaseReceiptLine {
   @@index([purchaseReceiptId])
   @@index([purchaseInvoiceLineId])
   @@index([locationId])
+  inventoryCostLayerPurchaseReceiptLine InventoryCostLayer[]
+  importCostCapitalizationLinePurchaseReceiptLine ImportCostCapitalizationLine[]
+  purchaseReturnLinePurchaseReceiptLine PurchaseReturnLine[]
   @@map("purchase_receipt_lines")
 }
 
@@ -1439,6 +1510,14 @@ model SupplierPayment {
   @@unique([supplierId, idempotencyKey])
   @@index([supplierId, createdAt])
   @@index([status, createdAt])
+  financialAccountId String? @map("financial_account_id") @db.Uuid
+  financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id], onDelete: Restrict)
+  supplierAdvanceId String? @map("supplier_advance_id") @db.Uuid
+  supplierAdvance SupplierAdvance? @relation(fields: [supplierAdvanceId], references: [id], onDelete: Restrict)
+  purchaseAdjustmentId String? @map("purchase_adjustment_id") @db.Uuid
+  purchaseAdjustment PurchaseAdjustment? @relation(fields: [purchaseAdjustmentId], references: [id], onDelete: Restrict)
+  purchaseReturnId String? @map("purchase_return_id") @db.Uuid
+  purchaseReturn PurchaseReturn? @relation(fields: [purchaseReturnId], references: [id], onDelete: Restrict)
   @@map("supplier_payments")
 }
 
@@ -1807,6 +1886,9 @@ model Sale {
   @@index([paymentStatus, confirmedAt])
   @@index([deliveryStatus, confirmedAt])
   @@index([confirmedAt, id])
+  dueDate DateTime? @map("due_date") @db.Date
+  paymentTermsDays Int? @map("payment_terms_days")
+  salesAdjustmentSale SalesAdjustment[]
   @@map("sales")
 }
 
@@ -1865,6 +1947,7 @@ model SaleItem {
   @@unique([saleId, productId])
   @@index([productId])
   @@index([locationId])
+  salesAdjustmentLineSaleItem SalesAdjustmentLine[]
   @@map("sale_items")
 }
 
@@ -2006,6 +2089,16 @@ model Payment {
   @@index([createdByUserId, paidAt])
   @@index([paymentMethodCode, paidAt, id])
   @@index([cashSessionId, status])
+  financialAccountId String? @map("financial_account_id") @db.Uuid
+  financialAccount FinancialAccount? @relation(fields: [financialAccountId], references: [id], onDelete: Restrict)
+  customerAdvanceId String? @map("customer_advance_id") @db.Uuid
+  customerAdvance CustomerAdvance? @relation(fields: [customerAdvanceId], references: [id], onDelete: Restrict)
+  salesAdjustmentId String? @map("sales_adjustment_id") @db.Uuid
+  salesAdjustment SalesAdjustment? @relation(fields: [salesAdjustmentId], references: [id], onDelete: Restrict)
+  originalAmount Decimal? @map("original_amount") @db.Decimal(14, 2)
+  originalCurrencyCode String? @map("original_currency_code") @db.VarChar(3)
+  exchangeRate Decimal? @map("exchange_rate") @db.Decimal(18, 8)
+  @@index([financialAccountId, paidAt])
   @@map("payments")
 }
 
@@ -2021,6 +2114,10 @@ model Payment {
 enum PaymentMethodAccountingDestination {
   CASH
   BANK
+  CUSTOMER_ADVANCE
+  SALES_ADJUSTMENT
+  SUPPLIER_ADVANCE
+  PURCHASE_ADJUSTMENT
 }
 
 /**
@@ -2069,6 +2166,13 @@ model PaymentMethod {
   // beneficio evidenciado. @@unique(code) ya cubre la única búsqueda por
   // igualdad real (resolución de método en PaymentEngine, backfill de
   // migration.sql).
+  isSystem Boolean @default(false) @map("is_system")
+  defaultFinancialAccountId String? @map("default_financial_account_id") @db.Uuid
+  defaultFinancialAccount FinancialAccount? @relation(fields: [defaultFinancialAccountId], references: [id], onDelete: Restrict)
+  customerAdvancePaymentMethod CustomerAdvance[]
+  customerAdvanceRefundPaymentMethod CustomerAdvanceRefund[]
+  supplierAdvancePaymentMethod SupplierAdvance[]
+  supplierAdvanceRefundPaymentMethod SupplierAdvanceRefund[]
   @@map("payment_methods")
 }
 
@@ -2161,6 +2265,23 @@ enum AccountingSystemKey {
   // R6: determinación del resultado en el cierre anual (D6).
   INCOME_SUMMARY
   RETAINED_EARNINGS
+  CUSTOMER_ADVANCES
+  SALES_RETURNS
+  SUPPLIER_ADVANCES
+  PURCHASE_RETURNS_AND_DISCOUNTS
+  PURCHASE_IMPORT_COST_CLEARING
+  IMPORT_PERIOD_EXPENSE
+  MERCHANDISE_IN_TRANSIT
+  INVENTORY_ADJUSTMENT_LOSS
+  INVENTORY_ADJUSTMENT_GAIN
+  BANK_FEES_EXPENSE
+  BANK_INTEREST_INCOME
+  FX_UNREALIZED_GAIN
+  FX_UNREALIZED_LOSS
+  FIXED_ASSET_DISPOSAL_GAIN
+  FIXED_ASSET_DISPOSAL_LOSS
+  CASH_OVER_SHORT
+  SUPPLIER_RETURNS_CLEARING
 }
 
 // Qué evento de negocio origina un AccountingEntry. Sin FK real hacia
@@ -2214,6 +2335,20 @@ enum AccountingSourceType {
   // Product.valuationMethod configurado — el caso normal mientras la
   // valorización no esté habilitada para ningún producto.
   COGS
+  CUSTOMER_ADVANCE
+  CUSTOMER_ADVANCE_REFUND
+  SALES_ADJUSTMENT
+  SUPPLIER_ADVANCE
+  SUPPLIER_ADVANCE_REFUND
+  PURCHASE_ADJUSTMENT
+  IMPORT_CAPITALIZATION
+  INVENTORY_ADJUSTMENT
+  INVENTORY_OPENING
+  TREASURY
+  FX_REVALUATION
+  DEPRECIATION
+  FIXED_ASSET_DISPOSAL
+  PURCHASE_RETURN
 }
 
 // ORIGINAL: primer asiento de un evento de negocio (de venta/pago
@@ -2444,6 +2579,9 @@ model AccountingSettings {
   updatedByUserId          String?                         @map("updated_by_user_id") @db.Uuid
   updatedAt                DateTime                        @default(now()) @updatedAt @map("updated_at")
 
+  advanceTaxMode AdvanceTaxMode? @map("advance_tax_mode")
+  defaultValuationMethod InventoryValuationMethod? @map("default_valuation_method")
+  materialityAmount Decimal @default(0) @map("materiality_amount") @db.Decimal(14, 2)
   @@map("accounting_settings")
 }
 
@@ -2579,6 +2717,15 @@ model Account {
   @@index([receiptReclassificationTargetAccountId])
   @@index([origin])
   @@index([statementSection])
+  categoriesInventory Category[] @relation("CategoryInventoryAccount")
+  financialAccountAccount FinancialAccount? @relation("FinancialAccountLedger")
+  treasuryTransactionCounterpartAccount TreasuryTransaction[] @relation("TreasuryCounterpartAccount")
+  expenseCategoryAccount ExpenseCategory[] @relation("ExpenseCategoryAccount")
+  inventoryOpeningValuationInventoryAccount InventoryOpeningValuation[] @relation("OpeningInventoryAccount")
+  inventoryOpeningValuationCounterpartAccount InventoryOpeningValuation[] @relation("OpeningCounterpartAccount")
+  fixedAssetCategoryAssetAccount FixedAssetCategory[] @relation("FixedAssetCategoryAsset")
+  fixedAssetCategoryAccumulatedAccount FixedAssetCategory[] @relation("FixedAssetCategoryAccumulated")
+  fixedAssetCategoryExpenseAccount FixedAssetCategory[] @relation("FixedAssetCategoryExpense")
   @@map("chart_of_accounts")
 }
 
@@ -2701,6 +2848,7 @@ model AccountingEntry {
   @@index([eventType, postedAt])
   @@index([accountingDate])
   @@index([entryKind])
+  touchesControlAccount Boolean @default(false) @map("touches_control_account")
   @@map("accounting_entries")
 }
 
@@ -2758,6 +2906,8 @@ model AccountingPeriod {
   // arriba).
   @@unique([year, month])
   @@index([status])
+  depreciationRunPeriod DepreciationRun[]
+  fxRevaluationRunPeriod FxRevaluationRun[]
   @@map("accounting_periods")
 }
 
@@ -3467,6 +3617,7 @@ model ImportOperation {
   @@index([status, createdAt])
   @@index([createdAt, id])
   @@index([purchaseInvoiceId])
+  importCostCapitalizationImportOperation ImportCostCapitalization[]
   @@map("import_operations")
 }
 
@@ -3799,6 +3950,7 @@ model ImportExpenseAllocation {
   // de amount positivo se agrega a mano en migration.sql.
   @@unique([batchId, importShipmentLineId])
   @@index([importShipmentLineId])
+  importCostCapitalizationLineAllocation ImportCostCapitalizationLine[]
   @@map("import_expense_allocations")
 }
 
@@ -4072,4 +4224,1024 @@ model ImportReceivingRequest {
 
   @@unique([importOperationId, idempotencyKey])
   @@map("import_receiving_requests")
+}
+
+// ======================================================================
+// R7 — Nivel 2: Contabilidad integrada (aditivo)
+// ======================================================================
+
+enum AdvanceTaxMode {
+  DEFER_TO_SALE
+  TAX_ON_RECEIPT
+}
+
+enum OpeningRecognition {
+  POST_NEW
+  LINK_EXISTING
+}
+
+enum FinancialAccountType {
+  BANK
+  CASH
+  PETTY_CASH
+  SELLER_FUND
+}
+
+enum FinancialAccountStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum TreasuryTransactionType {
+  OPENING_BALANCE
+  TRANSFER
+  BANK_FEE
+  BANK_INTEREST_INCOME
+  OTHER_INCOME
+  OTHER_EXPENSE
+  SELLER_REMITTANCE
+}
+
+enum DocumentLifecycleStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+enum BankStatementLineStatus {
+  PENDING
+  MATCHED
+  IGNORED
+}
+
+enum TreasurySourceKind {
+  PAYMENT
+  SUPPLIER_PAYMENT
+  CUSTOMER_ADVANCE
+  CUSTOMER_ADVANCE_REFUND
+  SUPPLIER_ADVANCE
+  SUPPLIER_ADVANCE_REFUND
+  TREASURY_TRANSACTION
+}
+
+enum SalesAdjustmentType {
+  RETURN
+  PRICE_ADJUSTMENT
+}
+
+enum PurchaseAdjustmentType {
+  DISCOUNT_RECEIVED
+  RETURN_TO_SUPPLIER
+}
+
+enum PurchasePaymentMode {
+  CREDIT
+  IMMEDIATE
+}
+
+enum ExpenseNature {
+  ADMINISTRATIVE
+  COMMERCIAL
+  FINANCIAL
+}
+
+enum CostLayerSource {
+  RECEIPT
+  OPENING
+  ADJUSTMENT
+  SALE_RETURN
+}
+
+enum InventoryAdjustmentRequestStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum ImportCostTreatment {
+  CAPITALIZABLE
+  PERIOD_EXPENSE
+  RECOVERABLE_TAX
+}
+
+enum DepreciationMethod {
+  STRAIGHT_LINE
+  DECLINING_BALANCE
+}
+
+enum FixedAssetStatus {
+  DRAFT
+  ACTIVE
+  DISPOSED
+}
+
+enum FxRevaluationStatus {
+  POSTED
+  REVERSED
+}
+
+enum ControlKind {
+  RECEIVABLES
+  PAYABLES
+  INVENTORY
+  TREASURY
+  FIXED_ASSETS
+  IMPORT_COSTS
+}
+
+model AccountingDocumentCounter {
+  kind       String   @id @db.VarChar(40)
+  lastNumber Int      @default(0) @map("last_number")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("accounting_document_counters")
+}
+
+model ExchangeRate {
+  id           String   @id @default(uuid()) @db.Uuid
+  rateDate     DateTime @map("rate_date") @db.Date
+  currencyCode String   @map("currency_code") @db.VarChar(3)
+  rate         Decimal  @db.Decimal(18, 8)
+  source       String   @default("MANUAL") @db.VarChar(20)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("ExchangeRateCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@unique([rateDate, currencyCode])
+  @@index([currencyCode, rateDate])
+  @@map("exchange_rates")
+}
+
+model FinancialAccount {
+  id           String                 @id @default(uuid()) @db.Uuid
+  code         String                 @unique @db.VarChar(30)
+  name         String                 @db.VarChar(120)
+  type         FinancialAccountType
+  currencyCode String                 @map("currency_code") @db.VarChar(3)
+  status       FinancialAccountStatus @default(ACTIVE)
+
+  accountId String  @unique @map("account_id") @db.Uuid
+  account   Account @relation("FinancialAccountLedger", fields: [accountId], references: [id], onDelete: Restrict)
+
+  custodianUserId     String? @map("custodian_user_id") @db.Uuid
+  custodianUser       User?   @relation("FinancialAccountCustodian", fields: [custodianUserId], references: [id], onDelete: Restrict)
+  receivesCollections Boolean @default(false) @map("receives_collections")
+  allowOverdraft      Boolean @default(false) @map("allow_overdraft")
+
+  bankName          String?                  @map("bank_name") @db.VarChar(80)
+  accountNumber     String?                  @map("account_number") @db.VarChar(40)
+  cashFlowCategory  AccountCashFlowCategory? @map("cash_flow_category")
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("FinancialAccountCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  payments                 Payment[]
+  supplierPayments         SupplierPayment[]
+  paymentMethods           PaymentMethod[]
+  treasuryTransactions     TreasuryTransaction[]      @relation("TreasuryPrimary")
+  counterTransactions      TreasuryTransaction[]      @relation("TreasuryCounter")
+  bankStatements           BankStatement[]
+  customerAdvances         CustomerAdvance[]
+  customerAdvanceRefunds   CustomerAdvanceRefund[]
+  supplierAdvances         SupplierAdvance[]
+  supplierAdvanceRefunds   SupplierAdvanceRefund[]
+  purchaseInvoices         PurchaseInvoice[]
+
+  @@index([type, status])
+  @@index([custodianUserId])
+  fixedAssetDisposals FixedAssetDisposal[] @relation("DisposalSettlement")
+  @@map("financial_accounts")
+}
+
+model TreasuryTransaction {
+  id     String                    @id @default(uuid()) @db.Uuid
+  number String                    @unique @db.VarChar(30)
+  type   TreasuryTransactionType
+  status DocumentLifecycleStatus   @default(CONFIRMED)
+
+  transactionDate DateTime @map("transaction_date") @db.Date
+
+  financialAccountId String           @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount @relation("TreasuryPrimary", fields: [financialAccountId], references: [id], onDelete: Restrict)
+  counterAccountId   String?          @map("counter_account_id") @db.Uuid
+  counterAccount     FinancialAccount? @relation("TreasuryCounter", fields: [counterAccountId], references: [id], onDelete: Restrict)
+
+  amount           Decimal  @db.Decimal(14, 2)
+  counterAmount    Decimal? @map("counter_amount") @db.Decimal(14, 2)
+  exchangeRate     Decimal? @map("exchange_rate") @db.Decimal(18, 8)
+  baseAmount       Decimal  @map("base_amount") @db.Decimal(14, 2)
+  counterBaseAmount Decimal? @map("counter_base_amount") @db.Decimal(14, 2)
+
+  recognition          OpeningRecognition?
+  counterpartAccountId String?             @map("counterpart_account_id") @db.Uuid
+  counterpartAccount   Account?            @relation("TreasuryCounterpartAccount", fields: [counterpartAccountId], references: [id], onDelete: Restrict)
+
+  description    String  @db.VarChar(200)
+  reference      String? @db.VarChar(100)
+  idempotencyKey String? @map("idempotency_key") @db.VarChar(100)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("TreasuryTransactionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  cancelledAt        DateTime? @map("cancelled_at")
+  cancelledByUserId  String?   @map("cancelled_by_user_id") @db.Uuid
+  cancellationReason String?   @map("cancellation_reason") @db.VarChar(200)
+
+  @@unique([createdByUserId, idempotencyKey])
+  @@index([financialAccountId, transactionDate])
+  @@index([counterAccountId, transactionDate])
+  @@map("treasury_transactions")
+}
+
+model BankStatement {
+  id String @id @default(uuid()) @db.Uuid
+
+  financialAccountId String           @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount @relation(fields: [financialAccountId], references: [id], onDelete: Restrict)
+
+  periodFrom     DateTime @map("period_from") @db.Date
+  periodTo       DateTime @map("period_to") @db.Date
+  openingBalance Decimal  @map("opening_balance") @db.Decimal(14, 2)
+  closingBalance Decimal  @map("closing_balance") @db.Decimal(14, 2)
+  fileName       String   @map("file_name") @db.VarChar(200)
+  fileHash       String   @map("file_hash") @db.VarChar(64)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("BankStatementCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  lines BankStatementLine[]
+
+  @@unique([financialAccountId, fileHash])
+  @@map("bank_statements")
+}
+
+model BankStatementLine {
+  id          String        @id @default(uuid()) @db.Uuid
+  statementId String        @map("statement_id") @db.Uuid
+  statement   BankStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+
+  lineNumber  Int                     @map("line_number")
+  txDate      DateTime                @map("tx_date") @db.Date
+  description String                  @db.VarChar(300)
+  reference   String?                 @db.VarChar(100)
+  amount      Decimal                 @db.Decimal(14, 2)
+  status      BankStatementLineStatus @default(PENDING)
+  ignoredReason String?               @map("ignored_reason") @db.VarChar(200)
+
+  matches BankReconciliationMatch[]
+
+  @@unique([statementId, lineNumber])
+  @@index([statementId, status])
+  @@map("bank_statement_lines")
+}
+
+model BankReconciliationMatch {
+  id String @id @default(uuid()) @db.Uuid
+
+  statementLineId String            @map("statement_line_id") @db.Uuid
+  statementLine   BankStatementLine @relation(fields: [statementLineId], references: [id], onDelete: Restrict)
+
+  sourceKind TreasurySourceKind @map("source_kind")
+  sourceId   String             @map("source_id") @db.Uuid
+  amount     Decimal            @db.Decimal(14, 2)
+
+  createdByUserId String    @map("created_by_user_id") @db.Uuid
+  createdBy       User      @relation("BankMatchCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  cancelledAt     DateTime? @map("cancelled_at")
+
+  @@index([statementLineId])
+  @@index([sourceKind, sourceId])
+  @@map("bank_reconciliation_matches")
+}
+
+model CustomerAdvance {
+  id     String                  @id @default(uuid()) @db.Uuid
+  number String                  @unique @db.VarChar(30)
+  status DocumentLifecycleStatus @default(CONFIRMED)
+
+  customerId String   @map("customer_id") @db.Uuid
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  receivedAt DateTime @map("received_at") @db.Date
+  amount     Decimal  @db.Decimal(14, 2)
+
+  originalAmount       Decimal? @map("original_amount") @db.Decimal(14, 2)
+  originalCurrencyCode String?  @map("original_currency_code") @db.VarChar(3)
+  exchangeRate         Decimal? @map("exchange_rate") @db.Decimal(18, 8)
+
+  taxMode              AdvanceTaxMode @map("tax_mode")
+  taxAmount            Decimal        @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  fiscalVoucherReference String?      @map("fiscal_voucher_reference") @db.VarChar(60)
+
+  paymentMethodId String        @map("payment_method_id") @db.Uuid
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+
+  financialAccountId String?           @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount? @relation(fields: [financialAccountId], references: [id], onDelete: Restrict)
+
+  sourceSalesAdjustmentId String?          @unique @map("source_sales_adjustment_id") @db.Uuid
+  sourceSalesAdjustment   SalesAdjustment? @relation("AdjustmentCredit", fields: [sourceSalesAdjustmentId], references: [id], onDelete: Restrict)
+
+  reference      String? @db.VarChar(100)
+  notes          String? @db.VarChar(300)
+  idempotencyKey String? @map("idempotency_key") @db.VarChar(100)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("CustomerAdvanceCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  cancelledAt        DateTime? @map("cancelled_at")
+  cancelledByUserId  String?   @map("cancelled_by_user_id") @db.Uuid
+  cancellationReason String?   @map("cancellation_reason") @db.VarChar(200)
+
+  refunds  CustomerAdvanceRefund[]
+  payments Payment[]
+
+  @@unique([createdByUserId, idempotencyKey])
+  @@index([customerId, status])
+  @@map("customer_advances")
+}
+
+model CustomerAdvanceRefund {
+  id        String          @id @default(uuid()) @db.Uuid
+  advanceId String          @map("advance_id") @db.Uuid
+  advance   CustomerAdvance @relation(fields: [advanceId], references: [id], onDelete: Restrict)
+
+  refundedAt DateTime @map("refunded_at") @db.Date
+  amount     Decimal  @db.Decimal(14, 2)
+  reason     String   @db.VarChar(200)
+
+  paymentMethodId    String            @map("payment_method_id") @db.Uuid
+  paymentMethod      PaymentMethod     @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  financialAccountId String?           @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount? @relation(fields: [financialAccountId], references: [id], onDelete: Restrict)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("CustomerAdvanceRefundCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([advanceId])
+  @@map("customer_advance_refunds")
+}
+
+model SalesAdjustment {
+  id     String                  @id @default(uuid()) @db.Uuid
+  number String                  @unique @db.VarChar(30)
+  status DocumentLifecycleStatus @default(DRAFT)
+  type   SalesAdjustmentType
+
+  saleId String @map("sale_id") @db.Uuid
+  sale   Sale   @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  reason String @db.VarChar(300)
+
+  netAmount   Decimal @map("net_amount") @db.Decimal(14, 2)
+  taxAmount   Decimal @map("tax_amount") @db.Decimal(14, 2)
+  totalAmount Decimal @map("total_amount") @db.Decimal(14, 2)
+  appliedToBalance Decimal @default(0) @map("applied_to_balance") @db.Decimal(14, 2)
+  creditedToCustomer Decimal @default(0) @map("credited_to_customer") @db.Decimal(14, 2)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("SalesAdjustmentCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+  confirmedAt     DateTime? @map("confirmed_at")
+  confirmedByUserId String? @map("confirmed_by_user_id") @db.Uuid
+  cancelledAt     DateTime? @map("cancelled_at")
+  cancellationReason String? @map("cancellation_reason") @db.VarChar(200)
+
+  lines    SalesAdjustmentLine[]
+  payments Payment[]
+  credit   CustomerAdvance? @relation("AdjustmentCredit")
+
+  @@index([saleId, status])
+  @@map("sales_adjustments")
+}
+
+model SalesAdjustmentLine {
+  id           String          @id @default(uuid()) @db.Uuid
+  adjustmentId String          @map("adjustment_id") @db.Uuid
+  adjustment   SalesAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+
+  saleItemId String   @map("sale_item_id") @db.Uuid
+  saleItem   SaleItem @relation(fields: [saleItemId], references: [id], onDelete: Restrict)
+
+  quantity      Decimal @db.Decimal(14, 3)
+  netAmount     Decimal @map("net_amount") @db.Decimal(14, 2)
+  returnToStock Boolean @default(false) @map("return_to_stock")
+
+  locationId String?            @map("location_id") @db.Uuid
+  location   WarehouseLocation? @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@index([adjustmentId])
+  @@index([saleItemId])
+  inventoryValuations InventoryValuation[]
+  @@map("sales_adjustment_lines")
+}
+
+model PaymentTerm {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(30)
+  name      String   @db.VarChar(80)
+  days      Int
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  purchaseInvoices PurchaseInvoice[]
+
+  @@map("payment_terms")
+}
+
+model PurchaseInstallment {
+  id                String          @id @default(uuid()) @db.Uuid
+  purchaseInvoiceId String          @map("purchase_invoice_id") @db.Uuid
+  purchaseInvoice   PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Cascade)
+
+  number  Int
+  dueDate DateTime @map("due_date") @db.Date
+  amount  Decimal  @db.Decimal(14, 2)
+
+  @@unique([purchaseInvoiceId, number])
+  @@map("purchase_installments")
+}
+
+model ExpenseCategory {
+  id        String        @id @default(uuid()) @db.Uuid
+  code      String        @unique @db.VarChar(30)
+  name      String        @db.VarChar(100)
+  nature    ExpenseNature
+  active    Boolean       @default(true)
+
+  accountId String  @map("account_id") @db.Uuid
+  account   Account @relation("ExpenseCategoryAccount", fields: [accountId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  purchaseInvoiceLines PurchaseInvoiceLine[]
+
+  @@map("expense_categories")
+}
+
+model SupplierAdvance {
+  id     String                  @id @default(uuid()) @db.Uuid
+  number String                  @unique @db.VarChar(30)
+  status DocumentLifecycleStatus @default(CONFIRMED)
+
+  supplierId String   @map("supplier_id") @db.Uuid
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+
+  paidAt DateTime @map("paid_at") @db.Date
+
+  currencyCode String  @map("currency_code") @db.VarChar(3)
+  amount       Decimal @db.Decimal(14, 2)
+  exchangeRate Decimal @map("exchange_rate") @db.Decimal(18, 8)
+  baseAmount   Decimal @map("base_amount") @db.Decimal(14, 2)
+
+  paymentMethodId String        @map("payment_method_id") @db.Uuid
+  paymentMethod   PaymentMethod @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+
+  financialAccountId String?           @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount? @relation(fields: [financialAccountId], references: [id], onDelete: Restrict)
+
+  sourcePurchaseAdjustmentId String?             @unique @map("source_purchase_adjustment_id") @db.Uuid
+  sourcePurchaseAdjustment   PurchaseAdjustment? @relation("PurchaseAdjustmentCredit", fields: [sourcePurchaseAdjustmentId], references: [id], onDelete: Restrict)
+
+  reference      String? @db.VarChar(100)
+  notes          String? @db.VarChar(300)
+  idempotencyKey String? @map("idempotency_key") @db.VarChar(100)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("SupplierAdvanceCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  cancelledAt        DateTime? @map("cancelled_at")
+  cancellationReason String?   @map("cancellation_reason") @db.VarChar(200)
+
+  refunds          SupplierAdvanceRefund[]
+  supplierPayments SupplierPayment[]
+
+  @@unique([createdByUserId, idempotencyKey])
+  @@index([supplierId, status])
+  @@map("supplier_advances")
+}
+
+model SupplierAdvanceRefund {
+  id        String          @id @default(uuid()) @db.Uuid
+  advanceId String          @map("advance_id") @db.Uuid
+  advance   SupplierAdvance @relation(fields: [advanceId], references: [id], onDelete: Restrict)
+
+  refundedAt DateTime @map("refunded_at") @db.Date
+  amount     Decimal  @db.Decimal(14, 2)
+  baseAmount Decimal  @map("base_amount") @db.Decimal(14, 2)
+  reason     String   @db.VarChar(200)
+
+  paymentMethodId    String            @map("payment_method_id") @db.Uuid
+  paymentMethod      PaymentMethod     @relation(fields: [paymentMethodId], references: [id], onDelete: Restrict)
+  financialAccountId String?           @map("financial_account_id") @db.Uuid
+  financialAccount   FinancialAccount? @relation(fields: [financialAccountId], references: [id], onDelete: Restrict)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("SupplierAdvanceRefundCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([advanceId])
+  @@map("supplier_advance_refunds")
+}
+
+model PurchaseAdjustment {
+  id     String                  @id @default(uuid()) @db.Uuid
+  number String                  @unique @db.VarChar(30)
+  status DocumentLifecycleStatus @default(CONFIRMED)
+  type   PurchaseAdjustmentType
+
+  purchaseInvoiceId String          @map("purchase_invoice_id") @db.Uuid
+  purchaseInvoice   PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Restrict)
+
+  reason String @db.VarChar(300)
+
+  netAmount   Decimal @map("net_amount") @db.Decimal(14, 2)
+  taxAmount   Decimal @map("tax_amount") @db.Decimal(14, 2)
+  totalAmount Decimal @map("total_amount") @db.Decimal(14, 2)
+
+  appliedToBalance Decimal @default(0) @map("applied_to_balance") @db.Decimal(14, 2)
+  creditedBySupplier Decimal @default(0) @map("credited_by_supplier") @db.Decimal(14, 2)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("PurchaseAdjustmentCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  cancelledAt        DateTime? @map("cancelled_at")
+  cancellationReason String?   @map("cancellation_reason") @db.VarChar(200)
+
+  supplierPayments SupplierPayment[]
+  credit           SupplierAdvance? @relation("PurchaseAdjustmentCredit")
+
+  @@index([purchaseInvoiceId, status])
+  @@map("purchase_adjustments")
+}
+
+model InventoryCostLayer {
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @map("product_id") @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  source CostLayerSource
+
+  purchaseReceiptLineId String?              @map("purchase_receipt_line_id") @db.Uuid
+  purchaseReceiptLine   PurchaseReceiptLine? @relation(fields: [purchaseReceiptLineId], references: [id], onDelete: Restrict)
+
+  originalQuantity  Decimal @map("original_quantity") @db.Decimal(14, 3)
+  remainingQuantity Decimal @map("remaining_quantity") @db.Decimal(14, 3)
+  originalValue     Decimal @map("original_value") @db.Decimal(14, 2)
+  remainingValue    Decimal @map("remaining_value") @db.Decimal(14, 2)
+
+  layerDate DateTime @default(now()) @map("layer_date")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  consumptions InventoryCostLayerConsumption[]
+
+  @@index([productId, layerDate, id])
+  returns InventoryCostLayerReturn[]
+  @@map("inventory_cost_layers")
+}
+
+model InventoryCostLayerConsumption {
+  id      String             @id @default(uuid()) @db.Uuid
+  layerId String             @map("layer_id") @db.Uuid
+  layer   InventoryCostLayer @relation(fields: [layerId], references: [id], onDelete: Restrict)
+
+  inventoryValuationId String             @map("inventory_valuation_id") @db.Uuid
+  inventoryValuation   InventoryValuation @relation(fields: [inventoryValuationId], references: [id], onDelete: Restrict)
+
+  quantity   Decimal   @db.Decimal(14, 3)
+  value      Decimal   @db.Decimal(14, 2)
+  restoredAt DateTime? @map("restored_at")
+
+  @@index([inventoryValuationId])
+  @@index([layerId])
+  returnedQuantity Decimal @default(0) @map("returned_quantity") @db.Decimal(14, 3)
+  returnedValue Decimal @default(0) @map("returned_value") @db.Decimal(14, 2)
+  returns InventoryCostLayerReturn[]
+  @@map("inventory_cost_layer_consumptions")
+}
+
+model InventoryCostAdjustment {
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @map("product_id") @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  importCostCapitalizationLineId String? @unique @map("import_cost_capitalization_line_id") @db.Uuid
+  importCostCapitalizationLine   ImportCostCapitalizationLine? @relation(fields: [importCostCapitalizationLineId], references: [id], onDelete: Restrict)
+
+  amount    Decimal  @db.Decimal(14, 2)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([productId])
+  @@map("inventory_cost_adjustments")
+}
+
+model InventoryOpeningValuation {
+  id     String                  @id @default(uuid()) @db.Uuid
+  number String                  @unique @db.VarChar(30)
+  status DocumentLifecycleStatus @default(DRAFT)
+
+  accountingDate DateTime           @map("accounting_date") @db.Date
+  recognition    OpeningRecognition
+
+  inventoryAccountId   String?  @map("inventory_account_id") @db.Uuid
+  inventoryAccount     Account? @relation("OpeningInventoryAccount", fields: [inventoryAccountId], references: [id], onDelete: Restrict)
+  counterpartAccountId String?  @map("counterpart_account_id") @db.Uuid
+  counterpartAccount   Account? @relation("OpeningCounterpartAccount", fields: [counterpartAccountId], references: [id], onDelete: Restrict)
+
+  notes String? @db.VarChar(300)
+
+  createdByUserId String    @map("created_by_user_id") @db.Uuid
+  createdBy       User      @relation("InventoryOpeningCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  confirmedAt     DateTime? @map("confirmed_at")
+
+  lines InventoryOpeningValuationLine[]
+
+  sourceFileHash String? @unique @map("source_file_hash") @db.VarChar(64)
+  @@map("inventory_opening_valuations")
+}
+
+model InventoryOpeningValuationLine {
+  id        String                    @id @default(uuid()) @db.Uuid
+  openingId String                    @map("opening_id") @db.Uuid
+  opening   InventoryOpeningValuation @relation(fields: [openingId], references: [id], onDelete: Cascade)
+
+  productId String  @map("product_id") @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  quantity   Decimal @db.Decimal(14, 3)
+  unitCost   Decimal @map("unit_cost") @db.Decimal(18, 6)
+  totalValue Decimal @map("total_value") @db.Decimal(14, 2)
+
+  inventoryValuations InventoryValuation[]
+
+  @@unique([openingId, productId])
+  @@map("inventory_opening_valuation_lines")
+}
+
+model InventoryValuationMethodChange {
+  id        String  @id @default(uuid()) @db.Uuid
+  productId String  @map("product_id") @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  fromMethod    InventoryValuationMethod? @map("from_method")
+  toMethod      InventoryValuationMethod? @map("to_method")
+  effectiveDate DateTime                  @map("effective_date") @db.Date
+  reason        String                    @db.VarChar(300)
+  quantityAtCut Decimal                   @map("quantity_at_cut") @db.Decimal(14, 3)
+  valueAtCut    Decimal                   @map("value_at_cut") @db.Decimal(14, 2)
+
+  authorizedByUserId String   @map("authorized_by_user_id") @db.Uuid
+  authorizedBy       User     @relation("ValuationMethodChangeAuthorizedBy", fields: [authorizedByUserId], references: [id], onDelete: Restrict)
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  @@index([productId, createdAt])
+  @@map("inventory_valuation_method_changes")
+}
+
+model InventoryAdjustmentRequest {
+  id     String                           @id @default(uuid()) @db.Uuid
+  number String                           @unique @db.VarChar(30)
+  status InventoryAdjustmentRequestStatus @default(REQUESTED)
+
+  productId String  @map("product_id") @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  locationId String            @map("location_id") @db.Uuid
+  location   WarehouseLocation @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  isIncrease   Boolean  @map("is_increase")
+  quantity     Decimal  @db.Decimal(14, 3)
+  declaredUnitCost Decimal? @map("declared_unit_cost") @db.Decimal(18, 6)
+  reason       String   @db.VarChar(300)
+
+  requestedByUserId String   @map("requested_by_user_id") @db.Uuid
+  requestedBy       User     @relation("AdjustmentRequestedBy", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  requestedAt       DateTime @default(now()) @map("requested_at")
+
+  resolvedByUserId String?   @map("resolved_by_user_id") @db.Uuid
+  resolvedAt       DateTime? @map("resolved_at")
+  resolutionNote   String?   @map("resolution_note") @db.VarChar(300)
+
+  inventoryMovementId String? @unique @map("inventory_movement_id") @db.Uuid
+
+  inventoryValuations InventoryValuation[]
+
+  @@index([status, requestedAt])
+  @@map("inventory_adjustment_requests")
+}
+
+model ImportExpenseCategoryPolicy {
+  category  ImportExpenseCategory @id
+  treatment ImportCostTreatment
+  updatedByUserId String   @map("updated_by_user_id") @db.Uuid
+  updatedBy       User     @relation("ImportPolicyUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("import_expense_category_policies")
+}
+
+model ImportCostCapitalization {
+  id     String                  @id @default(uuid()) @db.Uuid
+  number String                  @unique @db.VarChar(30)
+  status DocumentLifecycleStatus @default(CONFIRMED)
+
+  importOperationId String          @map("import_operation_id") @db.Uuid
+  importOperation   ImportOperation @relation(fields: [importOperationId], references: [id], onDelete: Restrict)
+
+  accountingDate DateTime @map("accounting_date") @db.Date
+  capitalizedTotal Decimal @map("capitalized_total") @db.Decimal(14, 2)
+  regularizedTotal Decimal @map("regularized_total") @db.Decimal(14, 2)
+  periodExpenseTotal Decimal @map("period_expense_total") @db.Decimal(14, 2)
+  idempotencyKey String? @map("idempotency_key") @db.VarChar(100)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("ImportCapitalizationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+  reversedAt      DateTime? @map("reversed_at")
+  reversalReason  String?   @map("reversal_reason") @db.VarChar(200)
+
+  lines ImportCostCapitalizationLine[]
+
+  @@unique([importOperationId, idempotencyKey])
+  @@index([importOperationId, status])
+  @@map("import_cost_capitalizations")
+}
+
+model ImportCostCapitalizationLine {
+  id               String                   @id @default(uuid()) @db.Uuid
+  capitalizationId String                   @map("capitalization_id") @db.Uuid
+  capitalization   ImportCostCapitalization @relation(fields: [capitalizationId], references: [id], onDelete: Cascade)
+
+  allocationId String                  @map("allocation_id") @db.Uuid
+  allocation   ImportExpenseAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+
+  purchaseReceiptLineId String              @map("purchase_receipt_line_id") @db.Uuid
+  purchaseReceiptLine   PurchaseReceiptLine @relation(fields: [purchaseReceiptLineId], references: [id], onDelete: Restrict)
+
+  treatment ImportCostTreatment
+
+  attributableAmount Decimal @map("attributable_amount") @db.Decimal(14, 2)
+  toInventory        Decimal @map("to_inventory") @db.Decimal(14, 2)
+  toCostOfSales      Decimal @map("to_cost_of_sales") @db.Decimal(14, 2)
+  toPeriodExpense    Decimal @map("to_period_expense") @db.Decimal(14, 2)
+
+  costAdjustment InventoryCostAdjustment?
+
+  @@index([allocationId, purchaseReceiptLineId])
+  @@map("import_cost_capitalization_lines")
+}
+
+model FixedAssetCategory {
+  id     String  @id @default(uuid()) @db.Uuid
+  code   String  @unique @db.VarChar(30)
+  name   String  @db.VarChar(100)
+  active Boolean @default(true)
+
+  assetAccountId        String  @map("asset_account_id") @db.Uuid
+  assetAccount          Account @relation("FixedAssetCategoryAsset", fields: [assetAccountId], references: [id], onDelete: Restrict)
+  accumulatedAccountId  String  @map("accumulated_account_id") @db.Uuid
+  accumulatedAccount    Account @relation("FixedAssetCategoryAccumulated", fields: [accumulatedAccountId], references: [id], onDelete: Restrict)
+  expenseAccountId      String  @map("expense_account_id") @db.Uuid
+  expenseAccount        Account @relation("FixedAssetCategoryExpense", fields: [expenseAccountId], references: [id], onDelete: Restrict)
+
+  defaultMethod     DepreciationMethod? @map("default_method")
+  defaultUsefulLifeMonths Int?          @map("default_useful_life_months")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  assets FixedAsset[]
+
+  @@map("fixed_asset_categories")
+}
+
+model FixedAsset {
+  id     String           @id @default(uuid()) @db.Uuid
+  code   String           @unique @db.VarChar(30)
+  name   String           @db.VarChar(150)
+  status FixedAssetStatus @default(DRAFT)
+
+  categoryId String             @map("category_id") @db.Uuid
+  category   FixedAssetCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  purchaseInvoiceLineId String?              @unique @map("purchase_invoice_line_id") @db.Uuid
+  purchaseInvoiceLine   PurchaseInvoiceLine? @relation(fields: [purchaseInvoiceLineId], references: [id], onDelete: Restrict)
+
+  acquisitionDate DateTime @map("acquisition_date") @db.Date
+  inServiceDate   DateTime @map("in_service_date") @db.Date
+  acquisitionCost Decimal  @map("acquisition_cost") @db.Decimal(14, 2)
+  residualValue   Decimal  @default(0) @map("residual_value") @db.Decimal(14, 2)
+  usefulLifeMonths Int     @map("useful_life_months")
+  method          DepreciationMethod
+  decliningRate   Decimal? @map("declining_rate") @db.Decimal(8, 4)
+
+  openingRecognition OpeningRecognition? @map("opening_recognition")
+  openingAccumulated Decimal @default(0) @map("opening_accumulated") @db.Decimal(14, 2)
+
+  taxUsefulLifeMonths Int?     @map("tax_useful_life_months")
+  taxDepreciationRate Decimal? @map("tax_depreciation_rate") @db.Decimal(8, 4)
+
+  accumulatedDepreciation Decimal @default(0) @map("accumulated_depreciation") @db.Decimal(14, 2)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("FixedAssetCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  depreciationLines DepreciationLine[]
+  disposal          FixedAssetDisposal?
+
+  @@index([status, categoryId])
+  @@map("fixed_assets")
+}
+
+model DepreciationRun {
+  id        String @id @default(uuid()) @db.Uuid
+  periodId  String @map("period_id") @db.Uuid
+  period    AccountingPeriod @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  status    FxRevaluationStatus @default(POSTED)
+  totalAmount Decimal @map("total_amount") @db.Decimal(14, 2)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("DepreciationRunCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+  reversedAt      DateTime? @map("reversed_at")
+
+  lines DepreciationLine[]
+
+  @@index([periodId, status])
+  @@map("depreciation_runs")
+}
+
+model DepreciationLine {
+  id    String          @id @default(uuid()) @db.Uuid
+  runId String          @map("run_id") @db.Uuid
+  run   DepreciationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  assetId String     @map("asset_id") @db.Uuid
+  asset   FixedAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  periodId String @map("period_id") @db.Uuid
+  amount   Decimal @db.Decimal(14, 2)
+  active   Boolean @default(true)
+
+  @@index([assetId, periodId])
+  @@map("depreciation_lines")
+}
+
+model FixedAssetDisposal {
+  id      String     @id @default(uuid()) @db.Uuid
+  assetId String     @unique @map("asset_id") @db.Uuid
+  asset   FixedAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  disposalDate     DateTime @map("disposal_date") @db.Date
+  salePrice        Decimal  @map("sale_price") @db.Decimal(14, 2)
+  carryingAmount   Decimal  @map("carrying_amount") @db.Decimal(14, 2)
+  gainLoss         Decimal  @map("gain_loss") @db.Decimal(14, 2)
+  reason           String   @db.VarChar(200)
+
+  settlementAccountId String?           @map("settlement_account_id") @db.Uuid
+  settlementAccount   FinancialAccount? @relation("DisposalSettlement", fields: [settlementAccountId], references: [id], onDelete: Restrict)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("FixedAssetDisposalCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("fixed_asset_disposals")
+}
+
+model FxRevaluationRun {
+  id       String              @id @default(uuid()) @db.Uuid
+  periodId String              @map("period_id") @db.Uuid
+  period   AccountingPeriod    @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  status   FxRevaluationStatus @default(POSTED)
+
+  valuationDate DateTime @map("valuation_date") @db.Date
+  netDifference Decimal  @map("net_difference") @db.Decimal(14, 2)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("FxRevaluationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+  reversedAt      DateTime? @map("reversed_at")
+
+  lines FxRevaluationLine[]
+
+  @@index([periodId, status])
+  @@map("fx_revaluation_runs")
+}
+
+model FxRevaluationLine {
+  id    String           @id @default(uuid()) @db.Uuid
+  runId String           @map("run_id") @db.Uuid
+  run   FxRevaluationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  itemKind     String  @map("item_kind") @db.VarChar(30)
+  itemId       String  @map("item_id") @db.Uuid
+  accountId    String  @map("account_id") @db.Uuid
+  currencyCode String  @map("currency_code") @db.VarChar(3)
+  foreignBalance Decimal @map("foreign_balance") @db.Decimal(14, 2)
+  carryingBase Decimal @map("carrying_base") @db.Decimal(14, 2)
+  closingRate  Decimal @map("closing_rate") @db.Decimal(18, 8)
+  revaluedBase Decimal @map("revalued_base") @db.Decimal(14, 2)
+  difference   Decimal @db.Decimal(14, 2)
+
+  @@index([runId])
+  @@map("fx_revaluation_lines")
+}
+
+model ControlException {
+  id          String      @id @default(uuid()) @db.Uuid
+  control     ControlKind
+  referenceKey String     @map("reference_key") @db.VarChar(120)
+  category    String      @db.VarChar(40)
+  reason      String      @db.VarChar(500)
+  amount      Decimal     @db.Decimal(14, 2)
+  periodId    String?     @map("period_id") @db.Uuid
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("ControlExceptionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@unique([control, referenceKey])
+  @@map("control_exceptions")
+}
+
+// ======================================================================
+// R7 (cierre) — devoluciones valorizadas y a proveedores
+// ======================================================================
+model PurchaseReturn {
+  id     String                  @id @default(uuid()) @db.Uuid
+  number String                  @unique @db.VarChar(30)
+  status DocumentLifecycleStatus @default(CONFIRMED)
+
+  purchaseInvoiceId String          @map("purchase_invoice_id") @db.Uuid
+  purchaseInvoice   PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id], onDelete: Restrict)
+  purchaseReceiptId String          @map("purchase_receipt_id") @db.Uuid
+  purchaseReceipt   PurchaseReceipt @relation(fields: [purchaseReceiptId], references: [id], onDelete: Restrict)
+
+  reason         String  @db.VarChar(300)
+  totalCost      Decimal @map("total_cost") @db.Decimal(14, 2)
+  idempotencyKey String? @map("idempotency_key") @db.VarChar(100)
+
+  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  createdBy       User     @relation("PurchaseReturnCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  cancelledAt        DateTime? @map("cancelled_at")
+  cancellationReason String?   @map("cancellation_reason") @db.VarChar(200)
+
+  lines            PurchaseReturnLine[]
+  supplierPayments SupplierPayment[]
+
+  @@unique([createdByUserId, idempotencyKey])
+  @@index([purchaseInvoiceId, status])
+  @@map("purchase_returns")
+}
+
+model PurchaseReturnLine {
+  id       String         @id @default(uuid()) @db.Uuid
+  returnId String         @map("return_id") @db.Uuid
+  return   PurchaseReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+
+  purchaseReceiptLineId String              @map("purchase_receipt_line_id") @db.Uuid
+  purchaseReceiptLine   PurchaseReceiptLine @relation(fields: [purchaseReceiptLineId], references: [id], onDelete: Restrict)
+
+  quantity   Decimal @db.Decimal(14, 3)
+  costAmount Decimal @map("cost_amount") @db.Decimal(14, 2)
+
+  locationId String            @map("location_id") @db.Uuid
+  location   WarehouseLocation @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  inventoryValuations InventoryValuation[]
+  @@index([returnId])
+  @@index([purchaseReceiptLineId])
+  @@map("purchase_return_lines")
+}
+
+model InventoryCostLayerReturn {
+  id String @id @default(uuid()) @db.Uuid
+
+  valuationId String             @map("valuation_id") @db.Uuid
+  valuation   InventoryValuation @relation(fields: [valuationId], references: [id], onDelete: Restrict)
+  layerId     String             @map("layer_id") @db.Uuid
+  layer       InventoryCostLayer @relation(fields: [layerId], references: [id], onDelete: Restrict)
+  consumptionId String?                        @map("consumption_id") @db.Uuid
+  consumption   InventoryCostLayerConsumption? @relation(fields: [consumptionId], references: [id], onDelete: Restrict)
+
+  quantity   Decimal   @db.Decimal(14, 3)
+  value      Decimal   @db.Decimal(14, 2)
+  reversedAt DateTime? @map("reversed_at")
+
+  @@index([valuationId])
+  @@map("inventory_cost_layer_returns")
 }

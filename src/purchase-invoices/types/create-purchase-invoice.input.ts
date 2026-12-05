@@ -20,6 +20,8 @@ export interface CreatePurchaseInvoiceLineInput {
   unitLabel?: string;
   acquisitionKind: PurchaseAcquisitionKind;
   purchasePurpose: PurchasePurpose;
+  /** R7: categoría de gasto (solo con OPERATING_EXPENSE). */
+  expenseCategoryId?: string;
   quantity: string;
   unitCost: string;
   taxCategory: PurchaseLineTaxCategory;
@@ -44,6 +46,8 @@ export interface CreatePurchaseInvoiceInput {
   accountingDate?: string;
   dueDate?: string;
   paymentTermsDays?: number;
+  /** R7: condición de pago; calcula el vencimiento a partir de issueDate. */
+  paymentTermId?: string;
   /** R4: moneda del documento (por defecto la de la empresa). */
   currencyCode?: string;
   /** R4: moneda de la empresa por 1 unidad de moneda del documento. */

@@ -34,6 +34,9 @@ export interface SafePurchaseInvoiceLine {
   baseCreditableTaxAmount: string;
   baseLineTotal: string;
   isReceiptEligible: boolean | null;
+  expenseCategoryId: string | null;
+  expenseCategoryCode: string | null;
+  expenseCategoryName: string | null;
 }
 
 /** Respuesta segura de PurchaseInvoice (sin campos internos ni de otras fases). */
@@ -48,6 +51,9 @@ export interface SafePurchaseInvoice {
   accountingDate: string;
   dueDate: string | null;
   paymentTermsDays: number | null;
+  paymentTermId: string | null;
+  paymentTermCode: string | null;
+  paymentTermName: string | null;
   /** Moneda del DOCUMENTO. subtotal/taxAmount/totalAmount están en esta moneda. */
   currencyCode: string;
   /** Moneda de la EMPRESA (contable). */

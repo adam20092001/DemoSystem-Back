@@ -107,6 +107,28 @@ export class PurchaseInvoiceLineResponseDto {
       'null mientras DRAFT (todavía no se congela nada); se calcula EXACTAMENTE UNA VEZ al confirmar, a partir de Product.isInventoryTracked vigente en ese instante — nunca se vuelve a leer después.',
   })
   isReceiptEligible!: boolean | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    format: 'uuid',
+    description: 'R7: categoría de gasto de la línea.',
+  })
+  expenseCategoryId!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'R7: código congelado de la categoría.',
+  })
+  expenseCategoryCode!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'R7: nombre congelado de la categoría.',
+  })
+  expenseCategoryName!: string | null;
 }
 
 export class PurchaseInvoiceResponseDto {
@@ -143,6 +165,28 @@ export class PurchaseInvoiceResponseDto {
 
   @ApiProperty({ nullable: true, type: Number })
   paymentTermsDays!: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    format: 'uuid',
+    description: 'R7: condición de pago aplicada.',
+  })
+  paymentTermId!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'R7: código congelado de la condición aplicada.',
+  })
+  paymentTermCode!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'R7: nombre congelado de la condición aplicada.',
+  })
+  paymentTermName!: string | null;
 
   @ApiProperty({
     example: 'USD',

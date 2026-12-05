@@ -421,6 +421,23 @@ export class ManualJournalEntriesService {
       }
       assertManualDraftLinesBalanced(draft.lines);
 
+      // R7 (D-07): un asiento manual sobre una cuenta de control exige motivo reforzado y queda marcado.
+      const touchesControl = await this.accountingEngine.accountsTouchControl(
+        tx,
+        draft.lines.map((l) => l.accountId),
+      );
+      if (
+        touchesControl &&
+        (input.controlAccountReason ?? '').trim().length < 20
+      ) {
+        throw new ConflictException({
+          message:
+            'El asiento afecta una cuenta de control (cuentas por cobrar/pagar, existencias, bancos o activos fijos): indique el motivo (mínimo 20 caracteres)',
+          code: 'CONTROL_ACCOUNT_REASON_REQUIRED',
+          kind: 'GENERAL',
+        });
+      }
+
       const accountingDateOnly = fromPrismaDate(draft.accountingDate);
 
       const posted = await this.accountingEngine.postManualEntry(tx, {
@@ -459,6 +476,13 @@ export class ManualJournalEntriesService {
           entryId: posted.id,
           accountingDate: accountingDateOnly,
           journalNumber: posted.journalNumber,
+          ...(touchesControl
+            ? {
+                controlAccountReason: (input.controlAccountReason ?? '')
+                  .trim()
+                  .slice(0, 300),
+              }
+            : {}),
         },
         ipAddress: input.ipAddress ?? null,
         client: tx,

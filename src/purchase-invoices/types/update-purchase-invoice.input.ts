@@ -17,6 +17,8 @@ export interface UpdatePurchaseInvoiceInput {
   accountingDate?: string;
   dueDate?: string | null;
   paymentTermsDays?: number | null;
+  /** R7: condición de pago (null la retira y conserva el vencimiento vigente). */
+  paymentTermId?: string | null;
   currencyCode?: string;
   exchangeRate?: string;
   exchangeRateDate?: string;

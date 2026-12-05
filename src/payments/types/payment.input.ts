@@ -9,6 +9,10 @@
  * propaga — la resolución real ocurre dentro de PaymentEngine.register().
  */
 export interface RegisterPaymentInput {
+  financialAccountId?: string;
+  originalAmount?: string;
+  originalCurrencyCode?: string;
+  exchangeRate?: string;
   saleId: string;
   method: string;
   amount: string;

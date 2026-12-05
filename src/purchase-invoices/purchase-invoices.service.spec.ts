@@ -89,6 +89,8 @@ function makeDetailedInvoiceRow(
     documentSeries: 'F001',
     documentNumber: '123',
     accountingDate: new Date('2026-03-01T00:00:00.000Z'),
+    issueDate: new Date('2026-03-01T00:00:00.000Z'),
+    totalAmountOriginal: d('118.00'),
     baseCurrencyCode: 'PEN',
     supplier: { status: SupplierStatus.ACTIVE },
     lines: [
@@ -97,6 +99,8 @@ function makeDetailedInvoiceRow(
         productId: null,
         acquisitionKind: PurchaseAcquisitionKind.SERVICE,
         purchasePurpose: PurchasePurpose.OPERATING_EXPENSE,
+        expenseCategoryId: null,
+        expenseCategoryCodeSnapshot: null,
         taxableBaseAmount: d('100.00'),
         taxAmount: d('18.00'),
         creditableTaxAmount: d('18.00'),
@@ -110,6 +114,14 @@ function createTxMock() {
   return {
     supplier: { findUnique: jest.fn<Promise<unknown>, [unknown]>() },
     product: { findMany: jest.fn<Promise<unknown[]>, [unknown]>() },
+    // R7: cuotas, categorías de gasto y condiciones de pago.
+    purchaseInstallment: {
+      findMany: jest.fn<Promise<unknown[]>, [unknown]>().mockResolvedValue([]),
+    },
+    expenseCategory: {
+      findMany: jest.fn<Promise<unknown[]>, [unknown]>().mockResolvedValue([]),
+    },
+    paymentTerm: { findUnique: jest.fn<Promise<unknown>, [unknown]>() },
     purchaseInvoice: {
       create: jest.fn<Promise<unknown>, [unknown]>(),
       update: jest.fn<Promise<unknown>, [unknown]>(),
@@ -442,6 +454,176 @@ describe('PurchaseInvoicesService', () => {
         action: AuditAction;
       };
       expect(auditCall.action).toBe(AuditAction.PURCHASE_INVOICE_CREATED);
+    });
+  });
+
+  // ====================================================================
+  // R7: categoría de gasto por línea y condición de pago
+  // ====================================================================
+  describe('R7 — categoría de gasto y condición de pago (create)', () => {
+    const CATEGORY_ID = '00000000-0000-4000-8000-0000000000c1';
+    const TERM_ID = '00000000-0000-4000-8000-0000000000d1';
+    const expenseLine = (extra: Record<string, unknown> = {}) => ({
+      description: 'Servicio de mantenimiento',
+      acquisitionKind: PurchaseAcquisitionKind.SERVICE,
+      purchasePurpose: PurchasePurpose.OPERATING_EXPENSE,
+      quantity: '1.000',
+      unitCost: '100.00',
+      taxCategory: PurchaseLineTaxCategory.EXEMPT,
+      ...extra,
+    });
+
+    it('guarda la categoría y su instantánea (código y nombre) en la línea', async () => {
+      prisma.tx.expenseCategory.findMany.mockResolvedValue([
+        { id: CATEGORY_ID, code: 'SERV', name: 'Servicios', active: true },
+      ]);
+      await service.create(
+        makeCreateInput({
+          lines: [expenseLine({ expenseCategoryId: CATEGORY_ID })],
+        }),
+      );
+      const call = prisma.tx.purchaseInvoice.create.mock.calls[0][0] as {
+        data: { lines: { create: Record<string, unknown>[] } };
+      };
+      expect(call.data.lines.create[0]).toMatchObject({
+        expenseCategoryId: CATEGORY_ID,
+        expenseCategoryCodeSnapshot: 'SERV',
+        expenseCategoryNameSnapshot: 'Servicios',
+      });
+    });
+
+    it('categoría con finalidad distinta de gasto operativo: 409, sin crear', async () => {
+      await expect(
+        service.create(
+          makeCreateInput({
+            lines: [
+              expenseLine({
+                purchasePurpose: PurchasePurpose.FIXED_ASSET,
+                expenseCategoryId: CATEGORY_ID,
+              }),
+            ],
+          }),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'EXPENSE_CATEGORY_PURPOSE_MISMATCH' },
+      });
+      expect(prisma.tx.purchaseInvoice.create).not.toHaveBeenCalled();
+    });
+
+    it('categoría sobre un bien de catálogo: 409 (la mercadería no es gasto categorizado)', async () => {
+      prisma.tx.product.findMany.mockResolvedValue([
+        { id: 'p1', name: 'Prod', unit: { code: 'UN', name: 'Unidad' } },
+      ]);
+      await expect(
+        service.create(
+          makeCreateInput({
+            lines: [
+              expenseLine({
+                productId: 'p1',
+                acquisitionKind: PurchaseAcquisitionKind.GOOD,
+                expenseCategoryId: CATEGORY_ID,
+              }),
+            ],
+          }),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'EXPENSE_CATEGORY_CATALOG_GOOD' },
+      });
+    });
+
+    it('categoría inactiva: 409; inexistente: 400', async () => {
+      prisma.tx.expenseCategory.findMany.mockResolvedValue([
+        { id: CATEGORY_ID, code: 'OLD', name: 'Vieja', active: false },
+      ]);
+      await expect(
+        service.create(
+          makeCreateInput({
+            lines: [expenseLine({ expenseCategoryId: CATEGORY_ID })],
+          }),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'EXPENSE_CATEGORY_INACTIVE' },
+      });
+      prisma.tx.expenseCategory.findMany.mockResolvedValue([]);
+      await expect(
+        service.create(
+          makeCreateInput({
+            lines: [expenseLine({ expenseCategoryId: CATEGORY_ID })],
+          }),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('condición de pago: vencimiento = emisión + días y se congelan código, nombre y días', async () => {
+      prisma.tx.paymentTerm.findUnique.mockResolvedValue({
+        id: TERM_ID,
+        code: 'NET30',
+        name: 'Crédito 30 días',
+        days: 30,
+        active: true,
+      });
+      await service.create(makeCreateInput({ paymentTermId: TERM_ID }));
+      const call = prisma.tx.purchaseInvoice.create.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      };
+      expect(call.data).toMatchObject({
+        paymentTermId: TERM_ID,
+        paymentTermCodeSnapshot: 'NET30',
+        paymentTermNameSnapshot: 'Crédito 30 días',
+        paymentTermsDays: 30,
+      });
+      expect((call.data.dueDate as Date).toISOString().slice(0, 10)).toBe(
+        '2026-03-31',
+      );
+    });
+
+    it('condición de pago con vencimiento o días contradictorios: 409; inactiva: 409; inexistente: 400', async () => {
+      prisma.tx.paymentTerm.findUnique.mockResolvedValue({
+        id: TERM_ID,
+        code: 'NET30',
+        name: 'Crédito 30 días',
+        days: 30,
+        active: true,
+      });
+      await expect(
+        service.create(
+          makeCreateInput({ paymentTermId: TERM_ID, dueDate: '2026-03-15' }),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'PAYMENT_TERM_DUE_DATE_MISMATCH' },
+      });
+      await expect(
+        service.create(
+          makeCreateInput({ paymentTermId: TERM_ID, paymentTermsDays: 15 }),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'PAYMENT_TERM_DAYS_MISMATCH' },
+      });
+      prisma.tx.paymentTerm.findUnique.mockResolvedValue({
+        id: TERM_ID,
+        code: 'OLD',
+        name: 'Vieja',
+        days: 10,
+        active: false,
+      });
+      await expect(
+        service.create(makeCreateInput({ paymentTermId: TERM_ID })),
+      ).rejects.toMatchObject({
+        response: { code: 'PAYMENT_TERM_INACTIVE' },
+      });
+      prisma.tx.paymentTerm.findUnique.mockResolvedValue(null);
+      await expect(
+        service.create(makeCreateInput({ paymentTermId: TERM_ID })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.tx.purchaseInvoice.create).not.toHaveBeenCalled();
+    });
+
+    it('sin condición: vencimiento anterior a la emisión se rechaza', async () => {
+      await expect(
+        service.create(makeCreateInput({ dueDate: '2026-02-01' })),
+      ).rejects.toMatchObject({
+        response: { code: 'DUE_DATE_BEFORE_ISSUE' },
+      });
     });
   });
 

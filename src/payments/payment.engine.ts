@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -10,6 +11,9 @@ import {
   Prisma,
 } from '@prisma/client';
 import { AccountingEngine } from '../accounting/accounting.engine';
+import { buildPaymentOriginalDescription } from '../accounting/accounting-calculator';
+import { GenericEntryLine } from '../accounting/types/accounting-command';
+import { AccountingSystemKey } from '@prisma/client';
 import { AuditAction } from '../audit/audit-action.enum';
 import { AuditService } from '../audit/audit.service';
 import { PaymentMethodReader } from '../payment-methods/payment-method-reader.service';
@@ -133,9 +137,20 @@ export class PaymentEngine {
     );
 
     const paidAt = new Date();
+    // R7: cuenta financiera (explícita > fondo del cobrador > por defecto del método > ninguna).
+    const financialAccount = await this.resolveFinancialAccount(tx, {
+      explicitId: command.financialAccountId ?? null,
+      methodId: method.id,
+      actorUserId: command.actorUserId,
+      original: command.original ?? null,
+    });
 
     const created = await tx.payment.create({
       data: {
+        financialAccountId: financialAccount?.id ?? null,
+        originalAmount: command.original?.amount ?? null,
+        originalCurrencyCode: command.original?.currencyCode ?? null,
+        exchangeRate: command.original?.exchangeRate ?? null,
         saleId: command.saleId,
         amount: command.amount,
         reference: command.reference,
@@ -156,19 +171,41 @@ export class PaymentEngine {
       select: PAYMENT_SAFE_SELECT,
     });
 
-    await this.accountingEngine.postPaymentCollection(tx, {
-      paymentId: created.id,
-      saleNumber: command.saleNumber,
-      // accountingDestination YA resuelto aquí (Bloque C3): AccountingEngine
-      // nunca vuelve a consultar PaymentMethod por sí mismo. Nunca se
-      // snapshotea en Payment (§15 del plan aprobado): ese hecho contable
-      // ya queda inmutable, por separado, en AccountingEntryLine.
-      accountingDestination: method.accountingDestination,
-      amount: command.amount,
-      postedAt: paidAt,
-      actorUserId: command.actorUserId,
-      ipAddress: command.ipAddress,
-    });
+    if (financialAccount !== null) {
+      await this.accountingEngine.postGeneric(tx, {
+        sourceType: AccountingSourceType.PAYMENT,
+        sourceId: created.id,
+        description: buildPaymentOriginalDescription(command.saleNumber),
+        postedAt: paidAt,
+        actorUserId: command.actorUserId,
+        ipAddress: command.ipAddress,
+        lines: [
+          {
+            accountId: financialAccount.accountId,
+            debitAmount: command.amount,
+            creditAmount: new Prisma.Decimal(0),
+          },
+          {
+            systemKey: AccountingSystemKey.ACCOUNTS_RECEIVABLE,
+            debitAmount: new Prisma.Decimal(0),
+            creditAmount: command.amount,
+          },
+        ],
+      });
+    } else
+      await this.accountingEngine.postPaymentCollection(tx, {
+        paymentId: created.id,
+        saleNumber: command.saleNumber,
+        // accountingDestination YA resuelto aquí (Bloque C3): AccountingEngine
+        // nunca vuelve a consultar PaymentMethod por sí mismo. Nunca se
+        // snapshotea en Payment (§15 del plan aprobado): ese hecho contable
+        // ya queda inmutable, por separado, en AccountingEntryLine.
+        accountingDestination: method.accountingDestination,
+        amount: command.amount,
+        postedAt: paidAt,
+        actorUserId: command.actorUserId,
+        ipAddress: command.ipAddress,
+      });
 
     await this.auditService.record({
       userId: command.actorUserId,
@@ -186,6 +223,149 @@ export class PaymentEngine {
       client: tx,
     });
 
+    return toSafePayment(created);
+  }
+
+  private async resolveFinancialAccount(
+    tx: Prisma.TransactionClient,
+    p: {
+      explicitId: string | null;
+      methodId: string;
+      actorUserId: string;
+      original: { currencyCode: string } | null;
+    },
+  ): Promise<{ id: string; accountId: string } | null> {
+    let id = p.explicitId;
+    if (id === null) {
+      const fund = await tx.financialAccount.findFirst({
+        where: {
+          type: 'SELLER_FUND',
+          custodianUserId: p.actorUserId,
+          receivesCollections: true,
+          status: 'ACTIVE',
+        },
+        select: { id: true },
+      });
+      id = fund?.id ?? null;
+    }
+    if (id === null) {
+      const m = await tx.paymentMethod.findUnique({
+        where: { id: p.methodId },
+        select: { defaultFinancialAccountId: true },
+      });
+      id = m?.defaultFinancialAccountId ?? null;
+    }
+    if (id === null) {
+      if (p.original !== null) {
+        throw new BadRequestException(
+          'Un cobro en moneda extranjera requiere una cuenta financiera en esa moneda',
+        );
+      }
+      return null;
+    }
+    const fa = await tx.financialAccount.findUnique({
+      where: { id },
+      select: { id: true, accountId: true, status: true, currencyCode: true },
+    });
+    if (fa === null) {
+      throw new NotFoundException('La cuenta financiera no existe');
+    }
+    if (fa.status !== 'ACTIVE') {
+      throw new ConflictException('La cuenta financiera está inactiva');
+    }
+    const company = await tx.companySettings.findFirstOrThrow({
+      select: { currencyCode: true },
+    });
+    if (fa.currencyCode === company.currencyCode) {
+      if (p.original !== null) {
+        throw new BadRequestException(
+          'La cuenta financiera está en moneda funcional: no indique moneda original',
+        );
+      }
+    } else if (
+      p.original === null ||
+      p.original.currencyCode !== fa.currencyCode
+    ) {
+      throw new BadRequestException(
+        `La cuenta financiera está en ${fa.currencyCode}: indique el importe original en esa moneda`,
+      );
+    }
+    return { id: fa.id, accountId: fa.accountId };
+  }
+
+  /**
+   * R7: aplica un crédito interno (anticipo de cliente o ajuste comercial) contra la deuda de una
+   * venta. NO mueve tesorería ni crea ingreso de efectivo: genera un Payment con un método de
+   * sistema (is_system) y su asiento (Dr pasivo/contraingreso / Cr cuentas por cobrar) con las líneas
+   * que indica el llamador. La reversión es la anulación normal del pago (el saldo del anticipo se
+   * deriva de sus aplicaciones activas). Sigue siendo el único escritor de Payment.
+   */
+  async registerCreditApplication(
+    tx: Prisma.TransactionClient,
+    command: {
+      saleId: string;
+      saleNumber: string;
+      methodCode: 'ADVANCE_APPLICATION' | 'SALES_ADJUSTMENT_CREDIT';
+      amount: Prisma.Decimal;
+      customerAdvanceId?: string;
+      salesAdjustmentId?: string;
+      lines: GenericEntryLine[];
+      actorUserId: string;
+      ipAddress: string | null;
+    },
+  ): Promise<SafePayment> {
+    assertValidPaymentAmountShape(command.amount);
+    const method = await this.paymentMethodReader.findByCode(
+      command.methodCode,
+      tx,
+    );
+    if (method === null) {
+      throw new NotFoundException(
+        `No existe el método de sistema ${command.methodCode}`,
+      );
+    }
+    const paidAt = new Date();
+    const created = await tx.payment.create({
+      data: {
+        saleId: command.saleId,
+        amount: command.amount,
+        reference: null,
+        status: PaymentStatus.ACTIVE,
+        paidAt,
+        createdByUserId: command.actorUserId,
+        paymentMethodId: method.id,
+        paymentMethodCode: method.code,
+        paymentMethodName: method.name,
+        paymentMethodAffectsCashDrawer: false,
+        customerAdvanceId: command.customerAdvanceId ?? null,
+        salesAdjustmentId: command.salesAdjustmentId ?? null,
+      },
+      select: PAYMENT_SAFE_SELECT,
+    });
+    await this.accountingEngine.postGeneric(tx, {
+      sourceType: AccountingSourceType.PAYMENT,
+      sourceId: created.id,
+      description: buildPaymentOriginalDescription(command.saleNumber),
+      postedAt: paidAt,
+      actorUserId: command.actorUserId,
+      ipAddress: command.ipAddress,
+      lines: command.lines,
+    });
+    await this.auditService.record({
+      userId: command.actorUserId,
+      module: 'PAYMENTS',
+      action: AuditAction.PAYMENT_REGISTERED,
+      entityType: 'Payment',
+      entityId: created.id,
+      description: `Crédito aplicado a la venta ${command.saleNumber}`,
+      metadata: {
+        saleId: command.saleId,
+        saleNumber: command.saleNumber,
+        method: method.code,
+      },
+      ipAddress: command.ipAddress,
+      client: tx,
+    });
     return toSafePayment(created);
   }
 
@@ -262,6 +442,16 @@ export class PaymentEngine {
     }
     if (locked.status === PaymentStatus.CANCELLED) {
       throw new ConflictException('El pago ya está anulado');
+    }
+
+    const creditSource = await tx.payment.findUnique({
+      where: { id: command.paymentId },
+      select: { salesAdjustmentId: true },
+    });
+    if (creditSource?.salesAdjustmentId && command.bypassCreditGuard !== true) {
+      throw new ConflictException(
+        'Este crédito proviene de un ajuste comercial: anule el ajuste, no el pago',
+      );
     }
 
     const cancelledAt = new Date();

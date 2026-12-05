@@ -19,6 +19,14 @@ import { Prisma } from '@prisma/client';
  * auditoría.
  */
 export interface RegisterPaymentCommand {
+  /** R7: cuenta financiera explícita (si se omite: fondo del cobrador > cuenta por defecto del método > sin cuenta). */
+  financialAccountId?: string | null;
+  /** R7 (D-01): cobro en moneda extranjera; `amount` es el equivalente funcional ya redondeado. */
+  original?: {
+    amount: Prisma.Decimal;
+    currencyCode: string;
+    exchangeRate: Prisma.Decimal;
+  } | null;
   saleId: string;
   saleNumber: string;
   method: string;
@@ -35,6 +43,8 @@ export interface RegisterPaymentCommand {
  * el llamador tenga que hacerlo por separado.
  */
 export interface CancelPaymentCommand {
+  /** R7: uso interno (anulación de un ajuste comercial). Nunca lo envía un cliente HTTP. */
+  bypassCreditGuard?: boolean;
   saleId: string;
   saleNumber: string;
   paymentId: string;

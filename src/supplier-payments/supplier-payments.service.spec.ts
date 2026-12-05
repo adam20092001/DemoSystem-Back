@@ -123,6 +123,17 @@ function createTxMock() {
     accountingEntryLine: {
       findMany: jest.fn<Promise<unknown[]>, [unknown]>(),
     },
+    // R7: cuenta financiera por defecto del método (ninguna en estas pruebas).
+    paymentMethod: {
+      findUnique: jest
+        .fn<Promise<unknown>, [unknown]>()
+        .mockResolvedValue({ defaultFinancialAccountId: null }),
+    },
+    financialAccount: {
+      findUnique: jest
+        .fn<Promise<unknown>, [unknown]>()
+        .mockResolvedValue(null),
+    },
     $queryRaw: jest.fn<Promise<unknown[]>, [unknown]>(),
   };
 }

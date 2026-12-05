@@ -120,8 +120,13 @@ export interface PostPurchaseRecognitionCommand {
   purchaseInvoiceId: string;
   description: string;
   accountingDateOnly: string;
+  /**
+   * R7: cada línea se resuelve por `systemKey` (destino del propósito) o, solo para gastos con categoría,
+   * por `accountId` real de la categoría (validado por el motor: activa, de movimiento, de gasto o costo).
+   */
   lines: {
-    systemKey: AccountingSystemKey;
+    systemKey?: AccountingSystemKey;
+    accountId?: string;
     debitAmount: Prisma.Decimal;
     creditAmount: Prisma.Decimal;
   }[];
@@ -197,6 +202,8 @@ export interface PostSupplierPaymentCollectionCommand {
    * línea de diferencia. Nunca modifica el costo del inventario.
    */
   fxDifferenceAmount?: Prisma.Decimal;
+  /** R7: cuenta contable de la cuenta financiera que paga (reemplaza a la cuenta de sistema CASH/BANK). */
+  creditAccountId?: string;
   actorUserId: string;
   ipAddress: string | null;
 }
@@ -250,4 +257,33 @@ export interface PostClosingEntryCommand {
   }[];
   actorUserId: string;
   ipAddress: string | null;
+}
+
+/**
+ * R7: línea de un asiento genérico. Se resuelve por `systemKey` (claves del motor,
+ * configuradas por el contador) o por `accountId` (cuenta elegida explícitamente, p. ej. la
+ * cuenta de una cuenta financiera o de una categoría de activo). Exactamente una de las dos.
+ */
+export interface GenericEntryLine {
+  systemKey?: AccountingSystemKey;
+  accountId?: string;
+  debitAmount: Prisma.Decimal;
+  creditAmount: Prisma.Decimal;
+}
+
+/**
+ * R7: comando del posteo genérico de AccountingEngine.postGeneric(), usado por los documentos
+ * de Nivel 2 (anticipos, ajustes, tesorería, capitalización, revaluación, depreciación...).
+ * `accountingDateOnly` fija la fecha contable (YYYY-MM-DD, periodo existente y OPEN, o el mes
+ * en curso); si se omite, deriva de `postedAt`. Las líneas con ambos importes en cero se omiten.
+ */
+export interface PostGenericEntryCommand {
+  sourceType: AccountingSourceType;
+  sourceId: string;
+  description: string;
+  accountingDateOnly?: string;
+  postedAt?: Date;
+  actorUserId: string;
+  ipAddress: string | null;
+  lines: GenericEntryLine[];
 }

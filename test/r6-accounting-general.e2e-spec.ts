@@ -235,6 +235,14 @@ describe('R6 — Contabilidad general (e2e)', () => {
         where: { origin: { in: ['PCGE_STANDARD', 'COMPANY_IMPORT'] } },
       });
       await prisma.accountCatalogInstall.deleteMany({});
+      // Cuentas creadas por la prueba de importación (A4): se retiran para no dejar residuo en el plan de cuentas compartido.
+      await prisma.account.updateMany({
+        where: { code: { startsWith: 'R6IMP' } },
+        data: { parentId: null },
+      });
+      await prisma.account.deleteMany({
+        where: { code: { startsWith: 'R6IMP' } },
+      });
     } finally {
       await prisma.$disconnect();
       await app.close();
@@ -242,14 +250,14 @@ describe('R6 — Contabilidad general (e2e)', () => {
   }, 60000);
 
   describe('Claves del motor (A2) y permisos', () => {
-    it('lista las 18 claves con su estado', async () => {
+    it('lista las 35 claves con su estado', async () => {
       const response = await api(
         'get',
         '/chart-of-accounts/system-keys',
         managementCookie,
       );
       expect(response.status).toBe(200);
-      expect(response.body as unknown[]).toHaveLength(18);
+      expect(response.body as unknown[]).toHaveLength(35);
     });
 
     it('reasignar sin motivo -> 400; MANAGEMENT/SELLER no administran (403)', async () => {

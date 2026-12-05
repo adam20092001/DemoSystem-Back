@@ -23,7 +23,7 @@ export interface ValuedInventoryItem {
 }
 
 export interface PendingValuationItem {
-  inventoryMovementId: string;
+  inventoryMovementId: string | null;
   productId: string;
   sku: string;
   name: string;

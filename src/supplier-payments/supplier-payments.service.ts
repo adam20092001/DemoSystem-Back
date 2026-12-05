@@ -14,6 +14,7 @@ import {
   SupplierPaymentStatus,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import { TREASURY_LEDGER_SQL } from '../accounting-integrated/treasury.sql';
 import { AccountingEngine } from '../accounting/accounting.engine';
 import { buildSupplierPaymentOriginalDescription } from '../accounting/accounting-calculator';
 import { AuditAction } from '../audit/audit-action.enum';
@@ -227,7 +228,11 @@ export class SupplierPaymentsService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const runTx = <T>(
+      fn: (tx: Prisma.TransactionClient) => Promise<T>,
+    ): Promise<T> =>
+      input.tx !== undefined ? fn(input.tx) : this.prisma.$transaction(fn);
+    return runTx(async (tx) => {
       const supplier = await tx.supplier.findUnique({
         where: { id: input.supplierId },
         select: { id: true, legalName: true },
@@ -421,10 +426,54 @@ export class SupplierPaymentsService {
           `No existe un método de pago con code "${normalizedMethodCode}"`,
         );
       }
-      if (!method.active) {
+      if (!method.active && input.internalCredit === undefined) {
         throw new ConflictException(
           `El método de pago "${normalizedMethodCode}" está inactivo`,
         );
+      }
+      // R7: cuenta financiera que paga (misma moneda que el pago).
+      let creditAccountId: string | undefined;
+      let financialAccountIdResolved: string | null = null;
+      if (input.internalCredit === undefined) {
+        const faId =
+          input.financialAccountId ??
+          (
+            await tx.paymentMethod.findUnique({
+              where: { id: method.id },
+              select: { defaultFinancialAccountId: true },
+            })
+          )?.defaultFinancialAccountId ??
+          null;
+        if (faId !== null) {
+          const fa = await tx.financialAccount.findUnique({
+            where: { id: faId },
+          });
+          if (fa === null || fa.status !== 'ACTIVE') {
+            throw new ConflictException(
+              'La cuenta financiera no existe o está inactiva',
+            );
+          }
+          if (fa.currencyCode !== currency.currencyCode) {
+            throw new BadRequestException(
+              `La cuenta financiera está en ${fa.currencyCode} y el pago en ${currency.currencyCode}`,
+            );
+          }
+          if (!fa.allowOverdraft) {
+            const bal = await tx.$queryRaw<
+              { s: Prisma.Decimal | null }[]
+            >(Prisma.sql`
+              SELECT COALESCE(SUM(amount), 0) AS s FROM (${Prisma.raw(TREASURY_LEDGER_SQL)}) l WHERE fa_id = ${fa.id}::uuid`);
+            if (new Prisma.Decimal(bal[0].s ?? 0).minus(amount).isNegative()) {
+              throw new ConflictException(
+                'Saldo insuficiente en la cuenta financiera',
+              );
+            }
+          }
+          creditAccountId = fa.accountId;
+          financialAccountIdResolved = fa.id;
+        }
+      } else {
+        creditAccountId = input.internalCredit.creditAccountId;
       }
       assertReferenceRequiredForSupplierPaymentMethod(
         method.requiresReference,
@@ -486,6 +535,7 @@ export class SupplierPaymentsService {
           accountingDestination: method.accountingDestination,
           liabilityLines,
           fxDifferenceAmount: totalFxDifference,
+          creditAccountId,
           actorUserId: input.actorUserId,
           ipAddress: input.ipAddress,
         },
@@ -510,6 +560,11 @@ export class SupplierPaymentsService {
           status: SupplierPaymentStatus.ACTIVE,
           postedEntryId: posted.id,
           createdByUserId: input.actorUserId,
+          financialAccountId: financialAccountIdResolved,
+          supplierAdvanceId: input.internalCredit?.supplierAdvanceId ?? null,
+          purchaseAdjustmentId:
+            input.internalCredit?.purchaseAdjustmentId ?? null,
+          purchaseReturnId: input.internalCredit?.purchaseReturnId ?? null,
           allocations: {
             create: Array.from(allocations.entries()).map(
               ([purchaseInvoiceId, allocationAmount]) => {
@@ -576,7 +631,11 @@ export class SupplierPaymentsService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const runCancelTx = <T>(
+      fn: (tx: Prisma.TransactionClient) => Promise<T>,
+    ): Promise<T> =>
+      input.tx !== undefined ? fn(input.tx) : this.prisma.$transaction(fn);
+    return runCancelTx(async (tx) => {
       const rows = await tx.$queryRaw<
         { id: string; status: string; supplierId: string }[]
       >(Prisma.sql`

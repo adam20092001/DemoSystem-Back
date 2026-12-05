@@ -90,6 +90,28 @@ export async function purgePurchasingResidue(
     where: { importExpenseId: { in: expenseIds } },
     select: { id: true },
   });
+  // R7: capitalizaciones de importación (referencian asignaciones y líneas de recepción).
+  await prisma.inventoryCostAdjustment.deleteMany({
+    where: {
+      importCostCapitalizationLine: {
+        purchaseReceiptLineId: { in: receiptLineIds },
+      },
+    },
+  });
+  await prisma.importCostCapitalizationLine.deleteMany({
+    where: { purchaseReceiptLineId: { in: receiptLineIds } },
+  });
+  await prisma.importCostCapitalization.deleteMany({
+    where: { importOperationId: { in: operationIds } },
+  });
+  await prisma.inventoryCostLayerConsumption.deleteMany({
+    where: { layer: { purchaseReceiptLineId: { in: receiptLineIds } } },
+  });
+  await prisma.inventoryCostLayerConsumption.deleteMany({
+    where: {
+      inventoryValuation: { purchaseReceiptLineId: { in: receiptLineIds } },
+    },
+  });
   await prisma.importExpenseAllocation.deleteMany({
     where: {
       OR: [
@@ -127,6 +149,9 @@ export async function purgePurchasingResidue(
   });
 
   // --- Valorización (reversas primero) y recepciones
+  await prisma.inventoryCostLayer.deleteMany({
+    where: { purchaseReceiptLineId: { in: receiptLineIds } },
+  });
   await prisma.inventoryValuation.deleteMany({
     where: {
       purchaseReceiptLineId: { in: receiptLineIds },
@@ -218,6 +243,10 @@ export async function purgePurchasingResidue(
   await prisma.account.updateMany({
     where: { receiptReclassificationTargetAccountId: { in: accountIds } },
     data: { receiptReclassificationTargetAccountId: null },
+  });
+  // R7: categorías de gasto de fixture (referencian sus cuentas; las líneas ya se retiraron con sus facturas).
+  await prisma.expenseCategory.deleteMany({
+    where: { accountId: { in: accountIds } },
   });
   await prisma.account.deleteMany({ where: { id: { in: accountIds } } });
   await prisma.supplier.deleteMany({ where: { id: { in: supplierIds } } });

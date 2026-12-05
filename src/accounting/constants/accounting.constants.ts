@@ -29,6 +29,15 @@ export const ACCOUNTING_DESTINATION_TO_SYSTEM_KEY: Record<
 > = {
   [PaymentMethodAccountingDestination.CASH]: AccountingSystemKey.CASH,
   [PaymentMethodAccountingDestination.BANK]: AccountingSystemKey.BANK,
+  // R7: destinos internos (aplicación de anticipos y ajustes) que no mueven tesorería.
+  [PaymentMethodAccountingDestination.CUSTOMER_ADVANCE]:
+    AccountingSystemKey.CUSTOMER_ADVANCES,
+  [PaymentMethodAccountingDestination.SALES_ADJUSTMENT]:
+    AccountingSystemKey.SALES_RETURNS,
+  [PaymentMethodAccountingDestination.SUPPLIER_ADVANCE]:
+    AccountingSystemKey.SUPPLIER_ADVANCES,
+  [PaymentMethodAccountingDestination.PURCHASE_ADJUSTMENT]:
+    AccountingSystemKey.PURCHASE_RETURNS_AND_DISCOUNTS,
 };
 
 /** Igual que Payment.cancellationReason/Sale.cancellationReason (VARCHAR(200), migration.sql de la Fase 8, Bloque A). */

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AccountingSystemKey, Prisma } from '@prisma/client';
 import { AccountingIntegrityService } from './accounting-integrity.service';
+import { r7ChecklistItems } from '../accounting-integrated/controls.service';
 
 export interface ChecklistItem {
   code: string;
@@ -116,6 +117,16 @@ export class AccountingCloseChecklistService {
       });
     }
 
+    // R7: conciliaciones y procesos pendientes (depreciación, revaluación, extractos).
+    const r7 = await r7ChecklistItems(
+      client,
+      'MONTH',
+      `${period.year}-${String(period.month).padStart(2, '0')}`,
+      period,
+    );
+    blockers.push(...r7.blockers);
+    warnings.push(...r7.warnings);
+
     await this.commonWarnings(
       client,
       warnings,
@@ -223,6 +234,11 @@ export class AccountingCloseChecklistService {
         details: { missingKeys: missing },
       });
     }
+
+    // R7 (D-12): el cierre anual bloquea diferencias de conciliación sin explicación o materiales.
+    const r7 = await r7ChecklistItems(client, 'YEAR', String(year));
+    blockers.push(...r7.blockers);
+    warnings.push(...r7.warnings);
 
     await this.commonWarnings(
       client,
