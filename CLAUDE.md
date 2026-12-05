@@ -256,6 +256,11 @@ Si una tarea parece requerir algo de esta lista, **detenerse y consultar** antes
 3. No modificar archivos fuera del alcance solicitado.
 4. Ante ambigüedad funcional, consultar el documento maestro; si persiste la duda, preguntar antes de asumir.
 5. Cambios acotados y revisables; evitar refactors masivos no solicitados.
+6. **Navegadores y automatización visual (regla permanente).**
+   - No abrir navegadores ni ejecutar automatizaciones visuales mediante Playwright, Puppeteer, Chrome DevTools o herramientas similares, salvo autorización expresa del usuario.
+   - Validar el código mediante compilación, TypeScript, consultas HTTP y pruebas automatizadas focalizadas.
+   - No ejecutar suites completas de pruebas innecesariamente.
+   - Las pruebas visuales y funcionales manuales las realizará el usuario cuando corresponda.
 
 ---
 
@@ -1453,6 +1458,13 @@ aplicada solo en PostgreSQL 16 descartables, nunca en `pos_db`/`pos_db_test`). C
   `test/r5-purchase-attachments.e2e-spec.ts` (10) y `test/r5-import-receiving.e2e-spec.ts` (15, incl. concurrencia real y rollback);
   regresión dirigida de Compras, recepciones, pagos, importaciones, vínculos, multialmacén, valorización y PURCHASING.
 
+**R6 — Contabilidad general, Nivel 1** (rama `feat/r6-accounting-general`, **implementada y validada; en PR, sin integrar ni desplegar**; 3 migraciones nuevas 41–43 aplicadas solo en PostgreSQL 16 descartables, nunca en `pos_db`/`pos_db_test`). Plan: `docs/r6-accounting-general-plan.md`; contrato: `docs/r6-accounting-general-api.md`.
+- Plan de cuentas con clasificación explícita (`normalBalance`, `statementSection`, `cashFlowCategory`, `origin`, `legacyCode`), 18 claves del motor (`INCOME_SUMMARY`/`RETAINED_EARNINGS` nuevas) con registro único y endpoint de estado, importación Excel (preview/confirm), catálogos versionados (incluye `PCGE-2019-L3`, hasta 3 dígitos, instalación explícita; cuentas de movimiento nacen inactivas y sin clasificar), desactivación masiva con vista previa, clasificación obligatoria en cuentas de movimiento nuevas (`NONE` para cuentas de orden; tipo `MEMO` para el elemento 0 y los saldos intermedios 80–85; 88 impuesto a la renta = gasto; 89 = patrimonio; sin elemento 9) y adecuación de códigos legados sin tocar `accountId`.
+- Integridad en PostgreSQL: partida doble al COMMIT, líneas selladas, inmutabilidad, periodo/ejercicio cerrado; orden de locks ejercicio → periodo. Verificador histórico de solo lectura (`GET /accounting/integrity/check`).
+- Ejercicios (año calendario), saldos iniciales (`OPENING` único, libro continuo), cierre mensual cronológico (diciembre solo con el cierre anual), cierre/reapertura anual atómicos con ciclos (`FiscalYearCloseCycle`).
+- Estados financieros de gestión (situación, resultados, flujo por asiento, patrimonio) con Excel; `INCOMPLETE` ante clasificación insuficiente.
+- ACCOUNTANT administra el dominio contable de Nivel 1 (no usuarios ni configuración); solo ADMIN reabre ejercicios y desasigna claves centrales. `prisma/seed.ts` ya no sobrescribe cuentas existentes.
+
 **Decisiones funcionales todavía pendientes (NO implementadas; distintas del
 requerimiento de propiedad por vendedor, ya cerrado arriba):** crédito
 opcional; descuentos por producto;
@@ -1486,7 +1498,7 @@ específico debe fijarlo como fixture propio, nunca asumirlo (ver Fase
 A5.2a); 11 errores preexistentes en `tsc --noEmit`; el frontend todavía
 depende de Caja; no hay CI en GitHub.
 
-Migraciones totales **en `main`: 33** (las 32 anteriores más `20261030000000_add_warehouses_locations_expand`,
+Migraciones totales **en `main`: 40 (43 con R6, sin integrar)**; antes de R4/R5: 33 (las 32 anteriores más `20261030000000_add_warehouses_locations_expand`,
 R2-A1, integrada vía PR #53; no aplicada en `pos_db` ni en `pos_db_test`). **La rama
 `feat/r2-act-stock-location-activation` suma una más (34): `20261031000000_activate_stock_by_location`**,
 sin commit y aplicada únicamente en PostgreSQL 16 descartables.

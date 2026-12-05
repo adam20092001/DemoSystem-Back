@@ -4,7 +4,12 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { AccountStatus, AccountType, RoleName } from '@prisma/client';
+import {
+  AccountStatementSection,
+  AccountStatus,
+  AccountType,
+  RoleName,
+} from '@prisma/client';
 import { AuditAction } from '../audit/audit-action.enum';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../database/prisma.service';
@@ -24,6 +29,12 @@ function makeAccountRow(overrides: Partial<Record<string, unknown>> = {}) {
     level: 1,
     isPostable: true,
     status: AccountStatus.ACTIVE,
+    normalBalance: 'DEBIT',
+    statementSection: 'CURRENT_ASSET',
+    cashFlowCategory: null,
+    origin: 'MANUAL',
+    catalogVersion: null,
+    legacyCode: null,
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,
@@ -32,6 +43,7 @@ function makeAccountRow(overrides: Partial<Record<string, unknown>> = {}) {
 
 function createTxMock() {
   return {
+    $queryRaw: jest.fn<Promise<unknown[]>, unknown[]>().mockResolvedValue([]),
     account: {
       findUnique: jest.fn<Promise<unknown>, [Record<string, unknown>]>(),
       create: jest.fn<Promise<unknown>, [Record<string, unknown>]>(),
@@ -128,6 +140,7 @@ describe('ChartOfAccountsService', () => {
         code: 'eq1',
         name: '  Equivalentes  ',
         type: AccountType.ASSET,
+        statementSection: AccountStatementSection.CURRENT_ASSET,
         requesterRole: RoleName.ADMIN,
         actorUserId: ACTOR_ID,
       });
@@ -141,6 +154,8 @@ describe('ChartOfAccountsService', () => {
       expect(createArgs.data.level).toBe(1);
       expect(createArgs.data.isPostable).toBe(true);
       expect(createArgs.data.status).toBe(AccountStatus.ACTIVE);
+      expect(createArgs.data.normalBalance).toBe('DEBIT');
+      expect(createArgs.data.origin).toBe('MANUAL');
       expect(auditService.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: AuditAction.ACCOUNT_CREATED }),
       );
@@ -237,6 +252,7 @@ describe('ChartOfAccountsService', () => {
         code: 'X1',
         name: 'X',
         type: AccountType.ASSET,
+        statementSection: AccountStatementSection.CURRENT_ASSET,
         parentId: 'parent-1',
         requesterRole: RoleName.ADMIN,
         actorUserId: ACTOR_ID,
@@ -350,6 +366,7 @@ describe('ChartOfAccountsService', () => {
       const result = await service.updateAccount({
         accountId: 'account-1',
         type: AccountType.LIABILITY,
+        statementSection: AccountStatementSection.CURRENT_LIABILITY,
         requesterRole: RoleName.ADMIN,
         actorUserId: ACTOR_ID,
       });
@@ -504,6 +521,7 @@ describe('ChartOfAccountsService', () => {
         service.reassignSystemKey({
           systemKey: 'CASH',
           targetAccountId: 'missing',
+          reason: 'Motivo de prueba',
           requesterRole: RoleName.ADMIN,
           actorUserId: ACTOR_ID,
         }),
@@ -518,6 +536,7 @@ describe('ChartOfAccountsService', () => {
         service.reassignSystemKey({
           systemKey: 'CASH',
           targetAccountId: 'account-1',
+          reason: 'Motivo de prueba',
           requesterRole: RoleName.ADMIN,
           actorUserId: ACTOR_ID,
         }),
@@ -532,6 +551,7 @@ describe('ChartOfAccountsService', () => {
         service.reassignSystemKey({
           systemKey: 'CASH',
           targetAccountId: 'account-1',
+          reason: 'Motivo de prueba',
           requesterRole: RoleName.ADMIN,
           actorUserId: ACTOR_ID,
         }),
@@ -546,6 +566,7 @@ describe('ChartOfAccountsService', () => {
         service.reassignSystemKey({
           systemKey: 'CASH',
           targetAccountId: 'account-1',
+          reason: 'Motivo de prueba',
           requesterRole: RoleName.ADMIN,
           actorUserId: ACTOR_ID,
         }),
@@ -566,6 +587,7 @@ describe('ChartOfAccountsService', () => {
       const result = await service.reassignSystemKey({
         systemKey: 'CASH',
         targetAccountId: 'target',
+        reason: 'Motivo de prueba',
         requesterRole: RoleName.ADMIN,
         actorUserId: ACTOR_ID,
       });
@@ -595,6 +617,7 @@ describe('ChartOfAccountsService', () => {
       const result = await service.reassignSystemKey({
         systemKey: 'CASH',
         targetAccountId: 'target',
+        reason: 'Motivo de prueba',
         requesterRole: RoleName.ADMIN,
         actorUserId: ACTOR_ID,
       });
@@ -602,6 +625,154 @@ describe('ChartOfAccountsService', () => {
       expect(result.systemKey).toBe('CASH');
       expect(prisma.tx.account.update).not.toHaveBeenCalled();
       expect(auditService.record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('R6: claves del motor y clasificación', () => {
+    it('cuenta de movimiento nueva sin statementSection -> 400 STATEMENT_SECTION_REQUIRED; agrupadora no la exige', async () => {
+      prisma.tx.account.findUnique.mockResolvedValue(null);
+      await expect(
+        service.createAccount({
+          code: 'N1',
+          name: 'N',
+          type: AccountType.ASSET,
+          requesterRole: RoleName.ACCOUNTANT,
+          actorUserId: ACTOR_ID,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'STATEMENT_SECTION_REQUIRED' },
+      });
+      prisma.tx.account.create.mockResolvedValue(makeAccountRow());
+      await expect(
+        service.createAccount({
+          code: 'G1',
+          name: 'Agrupadora',
+          type: AccountType.ASSET,
+          isPostable: false,
+          requesterRole: RoleName.ACCOUNTANT,
+          actorUserId: ACTOR_ID,
+        }),
+      ).resolves.toBeDefined();
+    });
+
+    it('activar una cuenta de movimiento sin clasificar (no LEGACY_SYSTEM) -> 409 CLASSIFICATION_REQUIRED; una LEGACY_SYSTEM histórica sí', async () => {
+      prisma.tx.account.findUnique.mockResolvedValue(
+        makeAccountRow({
+          status: AccountStatus.INACTIVE,
+          isPostable: true,
+          statementSection: null,
+          origin: 'PCGE_STANDARD',
+          parentId: null,
+        }),
+      );
+      await expect(
+        service.activateAccount({
+          accountId: 'account-1',
+          requesterRole: RoleName.ACCOUNTANT,
+          actorUserId: ACTOR_ID,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'CLASSIFICATION_REQUIRED' },
+      });
+      prisma.tx.account.findUnique.mockResolvedValue(
+        makeAccountRow({
+          status: AccountStatus.INACTIVE,
+          isPostable: true,
+          statementSection: null,
+          origin: 'LEGACY_SYSTEM',
+          parentId: null,
+        }),
+      );
+      prisma.tx.account.update.mockResolvedValue(makeAccountRow());
+      await expect(
+        service.activateAccount({
+          accountId: 'account-1',
+          requesterRole: RoleName.ACCOUNTANT,
+          actorUserId: ACTOR_ID,
+        }),
+      ).resolves.toBeDefined();
+    });
+
+    it('sección incompatible con el tipo -> 400', async () => {
+      prisma.tx.account.findUnique.mockResolvedValue(null);
+      await expect(
+        service.createAccount({
+          code: 'N1',
+          name: 'N',
+          type: AccountType.ASSET,
+          statementSection: AccountStatementSection.CURRENT_LIABILITY,
+          requesterRole: RoleName.ADMIN,
+          actorUserId: ACTOR_ID,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'SECTION_TYPE_MISMATCH' },
+      });
+    });
+
+    it('reasignar sin motivo -> 400 REASON_REQUIRED', async () => {
+      await expect(
+        service.reassignSystemKey({
+          systemKey: 'CASH',
+          targetAccountId: 't',
+          reason: '  ',
+          requesterRole: RoleName.ADMIN,
+          actorUserId: ACTOR_ID,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'REASON_REQUIRED' } });
+    });
+
+    it('reasignar a una cuenta de tipo incompatible -> 409 SYSTEM_KEY_TYPE_INCOMPATIBLE', async () => {
+      prisma.tx.account.findUnique.mockResolvedValue(
+        makeAccountRow({ id: 't', type: AccountType.LIABILITY }),
+      );
+      await expect(
+        service.reassignSystemKey({
+          systemKey: 'CASH',
+          targetAccountId: 't',
+          reason: 'prueba',
+          requesterRole: RoleName.ACCOUNTANT,
+          actorUserId: ACTOR_ID,
+        }),
+      ).rejects.toMatchObject({
+        response: { code: 'SYSTEM_KEY_TYPE_INCOMPATIBLE' },
+      });
+    });
+
+    it('ACCOUNTANT no puede desasignar una clave central; ADMIN sí', async () => {
+      await expect(
+        service.unassignSystemKey({
+          systemKey: 'CASH',
+          reason: 'prueba',
+          requesterRole: RoleName.ACCOUNTANT,
+          actorUserId: ACTOR_ID,
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      prisma.tx.account.findUnique.mockResolvedValue({ id: 'h', code: 'CASH' });
+      prisma.tx.account.update.mockResolvedValue({});
+      const result = await service.unassignSystemKey({
+        systemKey: 'CASH',
+        reason: 'prueba',
+        requesterRole: RoleName.ADMIN,
+        actorUserId: ACTOR_ID,
+      });
+      expect(result.previousHolder).toEqual({ id: 'h', code: 'CASH' });
+      expect(auditService.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: AuditAction.ACCOUNT_SYSTEM_KEY_UNASSIGNED,
+        }),
+      );
+    });
+
+    it('ACCOUNTANT ya puede administrar el plan de cuentas; MANAGEMENT no', async () => {
+      await expect(
+        service.updateAccount({
+          accountId: 'a',
+          name: 'x',
+          requesterRole: RoleName.MANAGEMENT,
+          actorUserId: ACTOR_ID,
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });
 });

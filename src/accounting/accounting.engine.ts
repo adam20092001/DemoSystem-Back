@@ -41,6 +41,7 @@ import {
 } from './accounting-calculator';
 import {
   PostCogsRecognitionCommand,
+  PostClosingEntryCommand,
   PostManualEntryCommand,
   PostPaymentCollectionCommand,
   PostPurchaseReceiptReclassificationCommand,
@@ -54,6 +55,11 @@ import {
   ResolvedAccountingLine,
 } from './types/accounting-line';
 import { PostedAccountingEntry } from './types/posted-accounting-entry';
+import {
+  AccountingMappingMissingException,
+  FiscalYearClosedException,
+  PeriodClosedException,
+} from './accounting-errors';
 
 const ACCOUNTING_ENTRY_RESULT_SELECT = {
   id: true,
@@ -176,9 +182,20 @@ export class AccountingEngine {
   ): Promise<PostedAccountingEntry> {
     assertValidAccountingDescription(command.description);
 
+    const manualKind = command.entryKind ?? 'STANDARD';
+    if (manualKind === 'CLOSING_RESULT' || manualKind === 'CLOSING_TRANSFER') {
+      throw new InternalServerErrorException(
+        'Un asiento manual no puede ser de cierre: use postClosingEntry()',
+      );
+    }
+    const manualSourceType =
+      manualKind === 'OPENING'
+        ? AccountingSourceType.OPENING
+        : AccountingSourceType.MANUAL;
+
     const existing = await tx.accountingEntry.findFirst({
       where: {
-        sourceType: AccountingSourceType.MANUAL,
+        sourceType: manualSourceType,
         sourceId: command.draftId,
         eventType: AccountingEventType.ORIGINAL,
       },
@@ -226,8 +243,10 @@ export class AccountingEngine {
 
     const created = await tx.accountingEntry.create({
       data: {
-        sourceType: AccountingSourceType.MANUAL,
+        sourceType: manualSourceType,
         sourceId: command.draftId,
+        entryKind: manualKind,
+        relatedEntryId: command.relatedEntryId ?? null,
         eventType: AccountingEventType.ORIGINAL,
         description: command.description,
         postedAt: new Date(),
@@ -235,6 +254,7 @@ export class AccountingEngine {
         periodId,
         journalNumber,
         createdByUserId: command.actorUserId,
+        lineCount: resolvedLines.length,
         lines: {
           create: resolvedLines.map((line) => ({
             accountId: line.accountId,
@@ -364,6 +384,7 @@ export class AccountingEngine {
         periodId,
         journalNumber,
         createdByUserId: command.actorUserId,
+        lineCount: resolvedLines.length,
         lines: {
           create: resolvedLines.map((line) => ({
             accountId: line.accountId,
@@ -484,6 +505,7 @@ export class AccountingEngine {
         periodId,
         journalNumber,
         createdByUserId: command.actorUserId,
+        lineCount: resolvedLines.length,
         lines: {
           create: resolvedLines.map((line) => ({
             accountId: line.accountId,
@@ -649,6 +671,7 @@ export class AccountingEngine {
         periodId,
         journalNumber,
         createdByUserId: command.actorUserId,
+        lineCount: resolvedLines.length,
         lines: {
           create: resolvedLines.map((line) => ({
             accountId: line.accountId,
@@ -763,6 +786,7 @@ export class AccountingEngine {
         periodId,
         journalNumber,
         createdByUserId: command.actorUserId,
+        lineCount: resolvedLines.length,
         lines: {
           create: resolvedLines.map((line) => ({
             accountId: line.accountId,
@@ -874,6 +898,9 @@ export class AccountingEngine {
         );
         break;
       case AccountingSourceType.MANUAL:
+      case AccountingSourceType.OPENING:
+      case AccountingSourceType.CLOSING_RESULT:
+      case AccountingSourceType.CLOSING_TRANSFER:
         description = buildManualReversalDescription(original.description);
         break;
       case AccountingSourceType.COGS:
@@ -888,13 +915,36 @@ export class AccountingEngine {
     // nuevo generado por el llamador en el momento de anular (ver
     // SalesService.cancel()/PaymentEngine.cancel()), no el postedAt del
     // `original` leído arriba.
-    const { accountingDate, periodId, journalNumber } =
-      await this.resolvePeriodAndAssignNumber(tx, command.postedAt);
+    // R6: con fecha contable explícita (reapertura anual) la reversión se
+    // registra en el periodo de esa fecha; postedAt sigue siendo el
+    // instante REAL del registro (auditoría).
+    let accountingDate: Date;
+    let periodId: string;
+    let journalNumber: number;
+    if (command.accountingDateOnly !== undefined) {
+      const parts = parseAccountingDateOnly(command.accountingDateOnly);
+      accountingDate = parts.accountingDate;
+      periodId = await this.resolveOpenPeriodIdForExplicitDate(
+        tx,
+        parts.year,
+        parts.month,
+      );
+      journalNumber = await this.incrementJournalNumber(
+        tx,
+        periodId,
+        parts.year,
+        parts.month,
+      );
+    } else {
+      ({ accountingDate, periodId, journalNumber } =
+        await this.resolvePeriodAndAssignNumber(tx, command.postedAt));
+    }
 
     const created = await tx.accountingEntry.create({
       data: {
         sourceType: command.sourceType,
         sourceId: command.sourceId,
+        entryKind: original.entryKind,
         eventType: AccountingEventType.REVERSAL,
         reversesEntryId: original.id,
         description,
@@ -903,6 +953,7 @@ export class AccountingEngine {
         periodId,
         journalNumber,
         createdByUserId: command.actorUserId,
+        lineCount: invertedLines.length,
         lines: {
           create: invertedLines.map((line) => ({
             accountId: line.accountId,
@@ -937,6 +988,114 @@ export class AccountingEngine {
   // ==================================================================
   // Helpers privados
   // ==================================================================
+
+  /**
+   * R6: resuelve INCOME_SUMMARY y RETAINED_EARNINGS (cierre anual). Sin
+   * asignación activa y postable responde 409 ACCOUNTING_MAPPING_MISSING.
+   */
+  async resolveClosingAccounts(
+    tx: Prisma.TransactionClient,
+  ): Promise<{ incomeSummary: Account; retainedEarnings: Account }> {
+    const map = await this.resolvePurchaseDestinationAccounts(tx, [
+      AccountingSystemKey.INCOME_SUMMARY,
+      AccountingSystemKey.RETAINED_EARNINGS,
+    ]);
+    return {
+      incomeSummary: this.requirePurchaseAccount(
+        map,
+        AccountingSystemKey.INCOME_SUMMARY,
+      ),
+      retainedEarnings: this.requirePurchaseAccount(
+        map,
+        AccountingSystemKey.RETAINED_EARNINGS,
+      ),
+    };
+  }
+
+  /**
+   * R6: contabiliza un asiento de cierre anual (CLOSING_RESULT /
+   * CLOSING_TRANSFER). sourceId = id del ciclo de cierre: un nuevo cierre
+   * tras reapertura usa otro ciclo, así el índice único de original por
+   * fuente permanece intacto. Fecha contable EXPLÍCITA (31/12); postedAt es
+   * el instante real del registro.
+   */
+  async postClosingEntry(
+    tx: Prisma.TransactionClient,
+    command: PostClosingEntryCommand,
+  ): Promise<PostedAccountingEntry> {
+    assertValidAccountingDescription(command.description);
+    const sourceType =
+      command.kind === 'CLOSING_RESULT'
+        ? AccountingSourceType.CLOSING_RESULT
+        : AccountingSourceType.CLOSING_TRANSFER;
+
+    const resolvedLines: ResolvedAccountingLine[] = command.lines.map(
+      (line) => ({
+        accountId: line.accountId,
+        debitAmount: line.debitAmount,
+        creditAmount: line.creditAmount,
+      }),
+    );
+    assertLinesBalanced(resolvedLines);
+
+    const { accountingDate, year, month } = parseAccountingDateOnly(
+      command.accountingDateOnly,
+    );
+    const periodId = await this.resolveOpenPeriodIdForExplicitDate(
+      tx,
+      year,
+      month,
+    );
+    const journalNumber = await this.incrementJournalNumber(
+      tx,
+      periodId,
+      year,
+      month,
+    );
+
+    const created = await tx.accountingEntry.create({
+      data: {
+        sourceType,
+        sourceId: command.cycleId,
+        entryKind: command.kind,
+        eventType: AccountingEventType.ORIGINAL,
+        description: command.description,
+        postedAt: new Date(),
+        accountingDate,
+        periodId,
+        journalNumber,
+        createdByUserId: command.actorUserId,
+        lineCount: resolvedLines.length,
+        lines: {
+          create: resolvedLines.map((line) => ({
+            accountId: line.accountId,
+            debitAmount: line.debitAmount,
+            creditAmount: line.creditAmount,
+          })),
+        },
+      },
+      select: ACCOUNTING_ENTRY_RESULT_SELECT,
+    });
+
+    await this.auditService.record({
+      userId: command.actorUserId,
+      module: 'ACCOUNTING',
+      action: AuditAction.ACCOUNTING_ENTRY_POSTED,
+      entityType: 'AccountingEntry',
+      entityId: created.id,
+      description: command.description,
+      metadata: {
+        entryId: created.id,
+        sourceType: created.sourceType,
+        sourceId: created.sourceId,
+        eventType: created.eventType,
+      },
+      ipAddress: command.ipAddress,
+      client: tx,
+    });
+
+    return created;
+  }
 
   /**
    * Operación interna compartida por postSaleRecognition/
@@ -994,6 +1153,7 @@ export class AccountingEngine {
         periodId,
         journalNumber,
         createdByUserId: input.actorUserId,
+        lineCount: input.lines.length,
         lines: {
           create: input.lines.map((line) => ({
             accountId: this.requireAccount(accountsBySystemKey, line.systemKey)
@@ -1074,12 +1234,9 @@ export class AccountingEngine {
       bySystemKey.set(row.systemKey, row);
     }
 
-    for (const key of uniqueKeys) {
-      if (!bySystemKey.has(key)) {
-        throw new InternalServerErrorException(
-          `Falta la cuenta contable de sistema requerida: ${key}`,
-        );
-      }
+    const missing = uniqueKeys.filter((key) => !bySystemKey.has(key));
+    if (missing.length > 0) {
+      throw new AccountingMappingMissingException(missing);
     }
 
     return bySystemKey;
@@ -1091,9 +1248,7 @@ export class AccountingEngine {
   ): Account {
     const account = accounts.get(systemKey);
     if (account === undefined) {
-      throw new InternalServerErrorException(
-        `Falta la cuenta contable de sistema requerida: ${systemKey}`,
-      );
+      throw new AccountingMappingMissingException([systemKey]);
     }
     return account;
   }
@@ -1162,6 +1317,23 @@ export class AccountingEngine {
     year: number,
     month: number,
   ): Promise<number> {
+    // R6 — orden global de locks: ejercicio -> periodo. El FOR SHARE sobre el
+    // ejercicio se serializa contra el cierre anual (FOR UPDATE) y evita el
+    // deadlock ejercicio<->periodo entre posteo y cierre.
+    const fiscalRows = await tx.$queryRaw<{ status: string; year: number }[]>(
+      Prisma.sql`
+        SELECT fy.status::text AS status, fy.year AS year
+        FROM accounting_periods p
+        JOIN fiscal_years fy ON fy.id = p.fiscal_year_id
+        WHERE p.id = ${periodId}::uuid
+        FOR SHARE OF fy
+      `,
+    );
+    const fiscal = fiscalRows[0];
+    if (fiscal !== undefined && fiscal.status === 'CLOSED') {
+      throw new FiscalYearClosedException(fiscal.year);
+    }
+
     const rows = await tx.$queryRaw<{ lastJournalNumber: number }[]>(Prisma.sql`
       UPDATE accounting_periods
       SET last_journal_number = last_journal_number + 1,
@@ -1171,9 +1343,7 @@ export class AccountingEngine {
     `);
     const row = rows[0];
     if (row === undefined) {
-      throw new ConflictException(
-        `No se puede contabilizar: el periodo contable ${year}-${String(month).padStart(2, '0')} está cerrado`,
-      );
+      throw new PeriodClosedException(year, month);
     }
     return row.lastJournalNumber;
   }
@@ -1296,14 +1466,9 @@ export class AccountingEngine {
       bySystemKey.set(row.systemKey, row);
     }
 
-    for (const key of uniqueKeys) {
-      if (!bySystemKey.has(key)) {
-        throw new ConflictException(
-          `No se puede contabilizar: falta el mapeo contable configurado para "${key}". ` +
-            'ADMIN debe asignar una cuenta activa y postable a este AccountingSystemKey ' +
-            '(PATCH /api/v1/chart-of-accounts/system-keys/:systemKey) antes de confirmar esta factura.',
-        );
-      }
+    const missing = uniqueKeys.filter((key) => !bySystemKey.has(key));
+    if (missing.length > 0) {
+      throw new AccountingMappingMissingException(missing);
     }
 
     return bySystemKey;
@@ -1315,9 +1480,7 @@ export class AccountingEngine {
   ): Account {
     const account = accounts.get(systemKey);
     if (account === undefined) {
-      throw new ConflictException(
-        `No se puede contabilizar: falta el mapeo contable configurado para "${systemKey}".`,
-      );
+      throw new AccountingMappingMissingException([systemKey]);
     }
     return account;
   }
@@ -1341,10 +1504,9 @@ export class AccountingEngine {
       },
     });
     if (account === null) {
-      throw new ConflictException(
-        'No se puede contabilizar el costo de ventas: falta el mapeo contable configurado para "COST_OF_GOODS_SOLD". ' +
-          'ADMIN debe asignar una cuenta activa y postable a este AccountingSystemKey ' +
-          '(PATCH /api/v1/chart-of-accounts/system-keys/:systemKey) antes de confirmar ventas con costeo.',
+      throw new AccountingMappingMissingException(
+        [AccountingSystemKey.COST_OF_GOODS_SOLD],
+        'Es necesaria para confirmar ventas con costeo.',
       );
     }
     return account;

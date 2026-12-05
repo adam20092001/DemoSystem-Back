@@ -31,6 +31,14 @@ export class ManualJournalDraftResponseDto {
   @ApiProperty()
   description!: string;
 
+  @ApiProperty({
+    enum: ['STANDARD', 'ADJUSTMENT', 'REGULARIZATION', 'OPENING'],
+  })
+  entryKind!: string;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  relatedEntryId!: string | null;
+
   @ApiProperty({ enum: ManualJournalDraftStatus })
   status!: ManualJournalDraftStatus;
 

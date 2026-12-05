@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from './helpers/accounting-history';
 import {
   AccountType,
   AccountingSourceType,
@@ -111,7 +112,13 @@ describe('Ventas — Costo de ventas (COGS, Fase A6.2) (e2e)', () => {
     const response = await request(app.getHttpServer())
       .post('/api/v1/chart-of-accounts')
       .set('Cookie', adminCookie)
-      .send({ code, name, type, isPostable: true });
+      .send({
+        statementSection: defaultSectionForType(String(type)),
+        code,
+        name,
+        type,
+        isPostable: true,
+      });
     if (response.status !== 201) {
       throw new Error(
         `No se pudo crear la cuenta fixture ${code}: ${JSON.stringify(response.body)}`,
@@ -129,7 +136,7 @@ describe('Ventas — Costo de ventas (COGS, Fase A6.2) (e2e)', () => {
     const response = await request(app.getHttpServer())
       .patch(`/api/v1/chart-of-accounts/system-keys/${systemKey}`)
       .set('Cookie', adminCookie)
-      .send({ accountId });
+      .send({ reason: 'Fixture e2e R6', accountId });
     if (response.status !== 200) {
       throw new Error(
         `No se pudo configurar el mapeo sintético ${systemKey}: ${JSON.stringify(response.body)}`,

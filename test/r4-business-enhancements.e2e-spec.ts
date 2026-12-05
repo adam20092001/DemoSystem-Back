@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from './helpers/accounting-history';
 import {
   AccountType,
   AccountingSourceType,
@@ -184,6 +185,7 @@ describe('R4 — Incoterm, multimoneda, importación↔compra, países y errores
     type: AccountType,
   ): Promise<string> {
     const res = await api('post', '/chart-of-accounts', adminCookie, {
+      statementSection: defaultSectionForType(String(type)),
       code,
       name: `Cuenta e2e R4 ${code}`,
       type,
@@ -197,6 +199,7 @@ describe('R4 — Incoterm, multimoneda, importación↔compra, países y errores
   ): Promise<void> {
     ok(
       await api('patch', `/chart-of-accounts/system-keys/${key}`, adminCookie, {
+        reason: 'Fixture e2e R6',
         accountId,
       }),
       200,
@@ -1891,7 +1894,7 @@ describe('R4 — Incoterm, multimoneda, importación↔compra, países y errores
           'patch',
           `/chart-of-accounts/system-keys/${AccountingSystemKey.FX_LOSS_REALIZED}`,
           adminCookie,
-          { accountId: acc.fxLoss },
+          { reason: 'Fixture e2e R6', accountId: acc.fxLoss },
         ),
         200,
         'map loss',
@@ -1901,7 +1904,7 @@ describe('R4 — Incoterm, multimoneda, importación↔compra, países y errores
           'patch',
           `/chart-of-accounts/system-keys/${AccountingSystemKey.FX_GAIN_REALIZED}`,
           adminCookie,
-          { accountId: acc.fxGain },
+          { reason: 'Fixture e2e R6', accountId: acc.fxGain },
         ),
         200,
         'map gain',

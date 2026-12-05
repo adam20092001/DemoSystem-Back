@@ -11,6 +11,8 @@ import { AccountingSystemKey, RoleName } from '@prisma/client';
 export interface ReassignSystemKeyInput {
   systemKey: AccountingSystemKey;
   targetAccountId: string;
+  /** Motivo obligatorio (D9). */
+  reason: string;
   requesterRole: RoleName;
   actorUserId: string;
   ipAddress?: string | null;

@@ -123,18 +123,46 @@ describe('Accounting Periods — Fase A2 (e2e)', () => {
     return row;
   }
 
+  // R6 (X1): diciembre solo se cierra con el cierre anual y el cierre mensual
+  // exige orden cronológico y checklist; estas pruebas verifican la CARRERA
+  // posteo-vs-cierre del motor, así que cierran/reabren el periodo del mes en
+  // curso con el mismo UPDATE de fila que usa el servicio (el lock de fila es
+  // lo que se prueba). Las reglas del cierre mensual (checklist, orden,
+  // diciembre, motivo) se prueban en accounting-periods.service.spec.ts y en
+  // r6-accounting-general.e2e-spec.ts.
+  async function adminUserId(): Promise<string> {
+    return (
+      await prisma.user.findUniqueOrThrow({
+        where: { username: E2E_ADMIN_USERNAME },
+        select: { id: true },
+      })
+    ).id;
+  }
+
   async function closeCurrentPeriod(): Promise<{ status: number }> {
-    const response = await request(app.getHttpServer())
-      .post(`/api/v1/accounting/periods/${currentPeriod.id}/close`)
-      .set('Cookie', adminCookie);
-    return { status: response.status };
+    const adminId = await adminUserId();
+    await prisma.accountingPeriod.update({
+      where: { id: currentPeriod.id },
+      data: {
+        status: 'CLOSED',
+        closedAt: new Date(),
+        closedByUserId: adminId,
+      },
+    });
+    return { status: 200 };
   }
 
   async function reopenCurrentPeriod(): Promise<{ status: number }> {
-    const response = await request(app.getHttpServer())
-      .post(`/api/v1/accounting/periods/${currentPeriod.id}/reopen`)
-      .set('Cookie', adminCookie);
-    return { status: response.status };
+    const adminId = await adminUserId();
+    await prisma.accountingPeriod.update({
+      where: { id: currentPeriod.id },
+      data: {
+        status: 'OPEN',
+        reopenedAt: new Date(),
+        reopenedByUserId: adminId,
+      },
+    });
+    return { status: 200 };
   }
 
   beforeAll(async () => {
@@ -405,9 +433,17 @@ describe('Accounting Periods — Fase A2 (e2e)', () => {
       const periodId = (created.body as SafePeriodBody).id;
       createdPeriodIds.push(periodId);
 
+      // R6 (D5): el cierre es cronológico; el libro de este escenario
+      // comienza en 2099-02, así que los periodos anteriores se ignoran.
+      await prisma.fiscalYear.update({
+        where: { year: 2099 },
+        data: { ledgerStartDate: new Date('2099-02-01T00:00:00Z') },
+      });
+
       const close = await request(app.getHttpServer())
         .post(`/api/v1/accounting/periods/${periodId}/close`)
-        .set('Cookie', adminCookie);
+        .set('Cookie', adminCookie)
+        .send({ acknowledgeWarnings: true });
       expect(close.status).toBe(200);
       expect((close.body as SafePeriodBody).status).toBe('CLOSED');
 
@@ -424,9 +460,17 @@ describe('Accounting Periods — Fase A2 (e2e)', () => {
         .set('Cookie', adminCookie);
       expect(closeAgain.status).toBe(409);
 
+      // R6 (D9): la reapertura exige motivo.
+      const reopenWithoutReason = await request(app.getHttpServer())
+        .post(`/api/v1/accounting/periods/${periodId}/reopen`)
+        .set('Cookie', adminCookie)
+        .send({});
+      expect(reopenWithoutReason.status).toBe(400);
+
       const reopen = await request(app.getHttpServer())
         .post(`/api/v1/accounting/periods/${periodId}/reopen`)
-        .set('Cookie', adminCookie);
+        .set('Cookie', adminCookie)
+        .send({ reason: 'Corrección contable e2e' });
       expect(reopen.status).toBe(200);
       expect((reopen.body as SafePeriodBody).status).toBe('OPEN');
 
@@ -440,8 +484,14 @@ describe('Accounting Periods — Fase A2 (e2e)', () => {
 
       const reopenAgain = await request(app.getHttpServer())
         .post(`/api/v1/accounting/periods/${periodId}/reopen`)
-        .set('Cookie', adminCookie);
+        .set('Cookie', adminCookie)
+        .send({ reason: 'Segunda reapertura' });
       expect(reopenAgain.status).toBe(409);
+
+      await prisma.fiscalYear.update({
+        where: { year: 2099 },
+        data: { ledgerStartDate: null },
+      });
     });
 
     it('404 sobre un id inexistente en close/reopen/detalle', async () => {

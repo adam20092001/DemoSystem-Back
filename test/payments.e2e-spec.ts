@@ -538,7 +538,7 @@ describe('Payments (e2e)', () => {
     if (total.greaterThan(0)) {
       const { accountingDate, periodId, journalNumber } =
         await resolveFixtureAccountingPeriod(row.confirmedAt);
-      const entry = await prisma.accountingEntry.create({
+      await prisma.accountingEntry.create({
         data: {
           sourceType: AccountingSourceType.SALE,
           sourceId: row.id,
@@ -549,23 +549,23 @@ describe('Payments (e2e)', () => {
           periodId,
           journalNumber,
           createdByUserId: adminId,
+          // R6: asiento construido de una vez, con su número de líneas.
+          lineCount: 2,
+          lines: {
+            create: [
+              {
+                accountId: arAccountId,
+                debitAmount: total,
+                creditAmount: new Prisma.Decimal(0),
+              },
+              {
+                accountId: salesAccountId,
+                debitAmount: new Prisma.Decimal(0),
+                creditAmount: total,
+              },
+            ],
+          },
         },
-      });
-      await prisma.accountingEntryLine.createMany({
-        data: [
-          {
-            entryId: entry.id,
-            accountId: arAccountId,
-            debitAmount: total,
-            creditAmount: new Prisma.Decimal(0),
-          },
-          {
-            entryId: entry.id,
-            accountId: salesAccountId,
-            debitAmount: new Prisma.Decimal(0),
-            creditAmount: total,
-          },
-        ],
       });
     }
 

@@ -6,7 +6,13 @@ export interface ManualJournalLineInput {
   creditAmount: string;
 }
 
+export type ManualDraftPublicKind =
+  'STANDARD' | 'ADJUSTMENT' | 'REGULARIZATION';
+
 export interface CreateManualJournalDraftInput {
+  /** R6: por omisión STANDARD. OPENING nunca se acepta por esta vía. */
+  entryKind?: ManualDraftPublicKind;
+  relatedEntryId?: string;
   accountingDate: string;
   description: string;
   lines?: ManualJournalLineInput[];
@@ -18,6 +24,8 @@ export interface CreateManualJournalDraftInput {
 /** undefined = no tocar ese campo; `lines` presente SIEMPRE reemplaza el arreglo completo (nunca un parche línea a línea). */
 export interface UpdateManualJournalDraftInput {
   draftId: string;
+  entryKind?: ManualDraftPublicKind;
+  relatedEntryId?: string | null;
   accountingDate?: string;
   description?: string;
   lines?: ManualJournalLineInput[];
@@ -60,6 +68,8 @@ export interface SafeManualJournalDraft {
   id: string;
   accountingDate: string;
   description: string;
+  entryKind: string;
+  relatedEntryId: string | null;
   status: ManualJournalDraftStatus;
   postedEntryId: string | null;
   createdByUserId: string;

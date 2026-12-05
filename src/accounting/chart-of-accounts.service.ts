@@ -5,13 +5,31 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AccountStatus, Prisma, RoleName } from '@prisma/client';
+import {
+  AccountOrigin,
+  AccountStatus,
+  AccountingSystemKey,
+  Prisma,
+  RoleName,
+} from '@prisma/client';
+import {
+  FieldBadRequestException,
+  BusinessConflictException,
+} from '../common/errors/error-contract';
+import { classificationProblems } from './account-classification.utils';
+import { canManageAccounting } from './accounting-roles';
+import {
+  SYSTEM_KEY_REGISTRY,
+  SystemKeyDefinition,
+  systemKeyDefinition,
+} from './constants/system-key-registry';
 import { AuditAction } from '../audit/audit-action.enum';
 import { AuditService } from '../audit/audit.service';
 import { PaginatedResult } from '../common/types/paginated-result';
 import { PrismaService } from '../database/prisma.service';
 import {
   ROOT_ACCOUNT_LEVEL,
+  accountNormalBalance,
   computeChildLevel,
 } from './account-hierarchy.utils';
 import {
@@ -63,7 +81,7 @@ function assertCanReadChartOfAccounts(requesterRole: RoleName): void {
  * mismo criterio ya cerrado para el resto del dominio contable (P6-E4).
  */
 function assertCanMutateChartOfAccounts(requesterRole: RoleName): void {
-  if (requesterRole !== RoleName.ADMIN) {
+  if (!canManageAccounting(requesterRole)) {
     throw new ForbiddenException(
       'No tiene permisos para administrar el plan de cuentas',
     );
@@ -224,6 +242,34 @@ export class ChartOfAccountsService {
         level = computeChildLevel(parent.level);
       }
 
+      const problems = classificationProblems({
+        type: input.type,
+        section: input.statementSection,
+        cashFlowCategory: input.cashFlowCategory,
+      });
+      if (problems.length > 0) {
+        throw new FieldBadRequestException({
+          message: problems[0].message,
+          code: problems[0].code,
+          field: problems[0].field,
+          type: 'BUSINESS',
+        });
+      }
+      // R6: toda cuenta de MOVIMIENTO nueva exige decidir su sección de estado
+      // financiero (use NONE para cuentas de orden u otras que no corresponden
+      // a un estado). Las agrupadoras (no postables) no la requieren. Las
+      // cuentas históricas sin clasificar siguen accesibles y quedan como
+      // «pendientes de clasificación»: aquí nunca se les asigna nada.
+      if (isPostable && input.statementSection === undefined) {
+        throw new FieldBadRequestException({
+          message:
+            'Una cuenta que recibe movimientos exige statementSection; use NONE si no corresponde a ninguna sección de los estados financieros (cuentas de orden u otras)',
+          code: 'STATEMENT_SECTION_REQUIRED',
+          field: 'statementSection',
+          type: 'REQUIRED',
+        });
+      }
+
       const created = await tx.account.create({
         data: {
           code,
@@ -233,6 +279,11 @@ export class ChartOfAccountsService {
           level,
           isPostable,
           status: AccountStatus.ACTIVE,
+          normalBalance:
+            input.normalBalance ?? accountNormalBalance(input.type),
+          statementSection: input.statementSection ?? null,
+          cashFlowCategory: input.cashFlowCategory ?? null,
+          origin: AccountOrigin.MANUAL,
         },
         select: CHART_ACCOUNT_SAFE_SELECT,
       });
@@ -251,6 +302,9 @@ export class ChartOfAccountsService {
           ...(created.parentId !== null ? { parentId: created.parentId } : {}),
           level,
           isPostable,
+          ...(input.statementSection !== undefined
+            ? { statementSection: input.statementSection }
+            : {}),
         },
         ipAddress: input.ipAddress ?? null,
         client: tx,
@@ -272,7 +326,10 @@ export class ChartOfAccountsService {
       input.name !== undefined ||
       input.parentId !== undefined ||
       input.type !== undefined ||
-      input.isPostable !== undefined;
+      input.isPostable !== undefined ||
+      input.normalBalance !== undefined ||
+      input.statementSection !== undefined ||
+      input.cashFlowCategory !== undefined;
     if (!hasAnyField) {
       throw new BadRequestException(
         'Debe proveerse al menos un campo para actualizar: name, parentId, type o isPostable',
@@ -354,6 +411,15 @@ export class ChartOfAccountsService {
       ) {
         if (input.isPostable) {
           await this.assertCanBecomePostable(tx, input.accountId);
+          if ((input.statementSection ?? existing.statementSection) === null) {
+            throw new FieldBadRequestException({
+              message:
+                'Para recibir movimientos la cuenta necesita statementSection (NONE si no corresponde a un estado financiero)',
+              code: 'STATEMENT_SECTION_REQUIRED',
+              field: 'statementSection',
+              type: 'REQUIRED',
+            });
+          }
         } else if (existing.systemKey !== null) {
           // A1-review: una cuenta de sistema (systemKey no nulo) nunca
           // puede volverse no-postable — AccountingEngine.resolveAccounts()
@@ -367,8 +433,98 @@ export class ChartOfAccountsService {
             `No se puede marcar como no postable: es una cuenta de sistema requerida por AccountingEngine (${existing.systemKey})`,
           );
         }
+        if (!input.isPostable) {
+          const lineExists = await tx.accountingEntryLine.findFirst({
+            where: { accountId: input.accountId },
+            select: { id: true },
+          });
+          if (lineExists !== null) {
+            throw new ConflictException(
+              'No se puede marcar como no postable una cuenta con asientos históricos (dejaría saldos en una cuenta agrupadora)',
+            );
+          }
+        }
         data.isPostable = input.isPostable;
         markChanged('isPostable', existing.isPostable, input.isPostable);
+      }
+
+      // R6 — clasificación contable (naturaleza, sección, flujo).
+      const classificationChanged: string[] = [];
+      if (
+        input.normalBalance !== undefined &&
+        input.normalBalance !== existing.normalBalance
+      ) {
+        data.normalBalance = input.normalBalance;
+        classificationChanged.push('normalBalance');
+        markChanged(
+          'normalBalance',
+          existing.normalBalance,
+          input.normalBalance,
+        );
+      }
+      if (
+        input.statementSection !== undefined &&
+        input.statementSection !== existing.statementSection
+      ) {
+        data.statementSection = input.statementSection;
+        classificationChanged.push('statementSection');
+        markChanged(
+          'statementSection',
+          existing.statementSection,
+          input.statementSection,
+        );
+      }
+      if (
+        input.cashFlowCategory !== undefined &&
+        input.cashFlowCategory !== existing.cashFlowCategory
+      ) {
+        data.cashFlowCategory = input.cashFlowCategory;
+        classificationChanged.push('cashFlowCategory');
+        markChanged(
+          'cashFlowCategory',
+          existing.cashFlowCategory,
+          input.cashFlowCategory,
+        );
+      }
+      if (classificationChanged.length > 0 || data.type !== undefined) {
+        const problems = classificationProblems({
+          type: input.type ?? existing.type,
+          section: input.statementSection ?? existing.statementSection,
+          cashFlowCategory: input.cashFlowCategory ?? existing.cashFlowCategory,
+        });
+        if (problems.length > 0) {
+          throw new FieldBadRequestException({
+            message: problems[0].message,
+            code: problems[0].code,
+            field: problems[0].field,
+            type: 'BUSINESS',
+          });
+        }
+        const lockedByClosedYear = await this.hasMovementInClosedFiscalYear(
+          tx,
+          input.accountId,
+        );
+        if (lockedByClosedYear) {
+          throw new BusinessConflictException({
+            message:
+              'No se puede reclasificar una cuenta con movimiento en un ejercicio cerrado',
+            code: 'ACCOUNT_CLASSIFICATION_LOCKED',
+          });
+        }
+        const hasHistory = await tx.accountingEntryLine.findFirst({
+          where: { accountId: input.accountId },
+          select: { id: true },
+        });
+        const reason = input.reason?.trim() ?? '';
+        if (hasHistory !== null && reason.length === 0) {
+          throw new FieldBadRequestException({
+            message:
+              'Reclasificar una cuenta con movimiento exige un motivo (reason)',
+            code: 'REASON_REQUIRED',
+            field: 'reason',
+            type: 'REQUIRED',
+          });
+        }
       }
 
       if (changedFields.length === 0) {
@@ -392,6 +548,23 @@ export class ChartOfAccountsService {
         ipAddress: input.ipAddress ?? null,
         client: tx,
       });
+      if (classificationChanged.length > 0) {
+        await this.auditService.record({
+          userId: input.actorUserId,
+          module: AUDIT_MODULE,
+          action: AuditAction.ACCOUNT_RECLASSIFIED,
+          entityType: AUDIT_ENTITY_TYPE,
+          entityId: input.accountId,
+          description: `Cuenta ${existing.code} reclasificada`,
+          metadata: {
+            code: existing.code,
+            changedFields: classificationChanged,
+            reason: input.reason?.trim() ?? null,
+          },
+          ipAddress: input.ipAddress ?? null,
+          client: tx,
+        });
+      }
 
       return toSafeChartAccount(updated);
     });
@@ -424,6 +597,22 @@ export class ChartOfAccountsService {
             'No es posible activar: la cuenta padre no está activa',
           );
         }
+      }
+
+      // R6: una cuenta de movimiento solo se habilita para usarse si ya se
+      // decidió su sección de estado financiero (p. ej. las cuentas de un
+      // catálogo instalado nacen inactivas y pendientes de clasificación). Las
+      // cuentas de sistema originales (LEGACY_SYSTEM) quedan exentas.
+      if (
+        account.isPostable &&
+        account.statementSection === null &&
+        account.origin !== 'LEGACY_SYSTEM'
+      ) {
+        throw new BusinessConflictException({
+          message:
+            'Clasifique la cuenta (statementSection; NONE si no corresponde a un estado financiero) antes de activarla.',
+          code: 'CLASSIFICATION_REQUIRED',
+        });
       }
 
       const activated = await tx.account.update({
@@ -523,8 +712,12 @@ export class ChartOfAccountsService {
    */
   async reassignSystemKey(
     input: ReassignSystemKeyInput,
-  ): Promise<SafeChartAccount> {
+  ): Promise<
+    SafeChartAccount & { previousHolder: { id: string; code: string } | null }
+  > {
     assertCanMutateChartOfAccounts(input.requesterRole);
+    const reason = this.requireReason(input.reason);
+    const definition = systemKeyDefinition(input.systemKey);
 
     return this.prisma.$transaction(async (tx) => {
       const target = await tx.account.findUnique({
@@ -540,20 +733,27 @@ export class ChartOfAccountsService {
       if (!target.isPostable) {
         throw new ConflictException('La cuenta destino debe ser postable');
       }
+      if (!definition.compatibleTypes.includes(target.type)) {
+        throw new BusinessConflictException({
+          message: `La clave ${input.systemKey} solo admite cuentas de tipo ${definition.compatibleTypes.join(', ')}; la cuenta destino es ${target.type}`,
+          code: 'SYSTEM_KEY_TYPE_INCOMPATIBLE',
+          field: 'accountId',
+        });
+      }
       if (target.systemKey !== null && target.systemKey !== input.systemKey) {
         throw new ConflictException(
           `La cuenta destino ya sostiene otro systemKey (${target.systemKey})`,
         );
-      }
-      if (target.systemKey === input.systemKey) {
-        // No-op real: ya es quien sostiene este systemKey.
-        return toSafeChartAccount(target);
       }
 
       const currentHolder = await tx.account.findUnique({
         where: { systemKey: input.systemKey },
         select: { id: true, code: true },
       });
+      if (target.systemKey === input.systemKey) {
+        // No-op real: ya es quien sostiene este systemKey.
+        return { ...toSafeChartAccount(target), previousHolder: currentHolder };
+      }
 
       if (currentHolder !== null) {
         await tx.account.update({
@@ -579,13 +779,137 @@ export class ChartOfAccountsService {
           systemKey: input.systemKey,
           fromAccountCode: currentHolder?.code ?? null,
           toAccountCode: updated.code,
+          reason,
         },
         ipAddress: input.ipAddress ?? null,
         client: tx,
       });
 
-      return toSafeChartAccount(updated);
+      return { ...toSafeChartAccount(updated), previousHolder: currentHolder };
     });
+  }
+
+  /**
+   * R6: desasigna una clave (motivo obligatorio). Las claves CENTRALES solo
+   * las puede desasignar ADMIN; el ACCOUNTANT puede reasignarlas pero no
+   * dejarlas sin titular.
+   */
+  async unassignSystemKey(input: {
+    systemKey: AccountingSystemKey;
+    reason: string;
+    requesterRole: RoleName;
+    actorUserId: string;
+    ipAddress?: string | null;
+  }): Promise<{
+    systemKey: AccountingSystemKey;
+    previousHolder: { id: string; code: string } | null;
+  }> {
+    assertCanMutateChartOfAccounts(input.requesterRole);
+    const reason = this.requireReason(input.reason);
+    const definition = systemKeyDefinition(input.systemKey);
+    if (definition.central && input.requesterRole !== RoleName.ADMIN) {
+      throw new ForbiddenException(
+        `Solo ADMIN puede desasignar la clave central ${input.systemKey}`,
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const holder = await tx.account.findUnique({
+        where: { systemKey: input.systemKey },
+        select: { id: true, code: true },
+      });
+      if (holder === null) {
+        throw new BusinessConflictException({
+          message: `La clave ${input.systemKey} no tiene una cuenta asignada`,
+          code: 'SYSTEM_KEY_NOT_ASSIGNED',
+        });
+      }
+      await tx.account.update({
+        where: { id: holder.id },
+        data: { systemKey: null },
+      });
+      await this.auditService.record({
+        userId: input.actorUserId,
+        module: AUDIT_MODULE,
+        action: AuditAction.ACCOUNT_SYSTEM_KEY_UNASSIGNED,
+        entityType: AUDIT_ENTITY_TYPE,
+        entityId: holder.id,
+        description: `systemKey ${input.systemKey} desasignado de la cuenta ${holder.code}`,
+        metadata: {
+          systemKey: input.systemKey,
+          fromAccountCode: holder.code,
+          reason,
+        },
+        ipAddress: input.ipAddress ?? null,
+        client: tx,
+      });
+      return { systemKey: input.systemKey, previousHolder: holder };
+    });
+  }
+
+  /** R6: estado de las 18 claves del motor (asignada o no, cuenta, impacto). */
+  async listSystemKeys(requesterRole: RoleName): Promise<
+    (SystemKeyDefinition & {
+      status: 'ASSIGNED' | 'UNASSIGNED' | 'INVALID_HOLDER';
+      account: {
+        id: string;
+        code: string;
+        name: string;
+        type: string;
+        status: string;
+        isPostable: boolean;
+      } | null;
+    })[]
+  > {
+    assertCanReadChartOfAccounts(requesterRole);
+    const holders = await this.prisma.account.findMany({
+      where: { systemKey: { not: null } },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        type: true,
+        status: true,
+        isPostable: true,
+        systemKey: true,
+      },
+    });
+    const byKey = new Map(holders.map((h) => [h.systemKey, h]));
+    return SYSTEM_KEY_REGISTRY.map((def) => {
+      const holder = byKey.get(def.key);
+      if (holder === undefined) {
+        return { ...def, status: 'UNASSIGNED' as const, account: null };
+      }
+      const valid =
+        holder.status === AccountStatus.ACTIVE &&
+        holder.isPostable &&
+        def.compatibleTypes.includes(holder.type);
+      return {
+        ...def,
+        status: valid ? ('ASSIGNED' as const) : ('INVALID_HOLDER' as const),
+        account: {
+          id: holder.id,
+          code: holder.code,
+          name: holder.name,
+          type: holder.type,
+          status: holder.status,
+          isPostable: holder.isPostable,
+        },
+      };
+    });
+  }
+
+  private requireReason(raw: string | undefined): string {
+    const reason = raw?.trim() ?? '';
+    if (reason.length === 0) {
+      throw new FieldBadRequestException({
+        message: 'El motivo (reason) es obligatorio',
+        code: 'REASON_REQUIRED',
+        field: 'reason',
+        type: 'REQUIRED',
+      });
+    }
+    return reason;
   }
 
   // ==================================================================
@@ -658,6 +982,21 @@ export class ChartOfAccountsService {
         });
       currentId = row?.parentId ?? null;
     }
+  }
+
+  /** R6: movimiento de la cuenta en algún ejercicio CLOSED. */
+  private async hasMovementInClosedFiscalYear(
+    tx: Prisma.TransactionClient,
+    accountId: string,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`
+      SELECT 1 AS n FROM accounting_entry_lines l
+      JOIN accounting_entries e ON e.id = l.entry_id
+      JOIN accounting_periods p ON p.id = e.period_id
+      JOIN fiscal_years fy ON fy.id = p.fiscal_year_id
+      WHERE l.account_id = ${accountId}::uuid AND fy.status = 'CLOSED'
+      LIMIT 1`);
+    return rows.length > 0;
   }
 
   /**

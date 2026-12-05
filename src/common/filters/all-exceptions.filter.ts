@@ -21,6 +21,8 @@ interface ResolvedError {
   /** R4: FORM si hay errores atribuibles a campos; GENERAL en otro caso. */
   kind?: ErrorKind;
   errors?: ApiFieldError[];
+  /** R6: datos estructurados adicionales (p. ej. missingKeys). */
+  details?: Record<string, unknown>;
 }
 
 /** Cuerpo que NestJS adjunta a sus HttpException estándar. */
@@ -30,6 +32,7 @@ interface HttpExceptionBody {
   code?: string;
   kind?: ErrorKind;
   errors?: ApiFieldError[];
+  details?: Record<string, unknown>;
 }
 
 /** A partir de este código el fallo se considera no controlado y se registra. */
@@ -84,6 +87,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       ...(resolved.errors !== undefined && resolved.errors.length > 0
         ? { errors: resolved.errors }
         : {}),
+      ...(resolved.details !== undefined ? { details: resolved.details } : {}),
     };
 
     response.status(resolved.statusCode).json(body);
@@ -92,6 +96,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
   private resolve(exception: unknown): ResolvedError {
     if (exception instanceof HttpException) {
       return this.fromHttpException(exception);
+    }
+
+    const trigger = this.fromAccountingTrigger(exception);
+    if (trigger !== null) {
+      return trigger;
     }
 
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
@@ -144,7 +153,35 @@ export class AllExceptionsFilter implements ExceptionFilter {
       ...(Array.isArray(body.errors) && body.errors.length > 0
         ? { errors: body.errors, kind: 'FORM' as const }
         : {}),
+      ...(body.details !== undefined && typeof body.details === 'object'
+        ? { details: body.details }
+        : {}),
     };
+  }
+
+  /**
+   * R6: errores de los triggers de integridad contable (migración 43). Los
+   * servicios validan antes y devuelven 409 amigables; esto es la red de
+   * seguridad para una carrera que llegara hasta la base de datos.
+   */
+  private fromAccountingTrigger(exception: unknown): ResolvedError | null {
+    const text = exception instanceof Error ? exception.message : '';
+    const conflict = (message: string, code: string): ResolvedError => ({
+      statusCode: HttpStatus.CONFLICT,
+      message,
+      error: label(HttpStatus.CONFLICT),
+      code,
+    });
+    if (text.includes('R6_PERIOD_CLOSED')) {
+      return conflict('El periodo contable está cerrado', 'PERIOD_CLOSED');
+    }
+    if (text.includes('R6_FISCAL_YEAR_CLOSED')) {
+      return conflict(
+        'El ejercicio contable está cerrado',
+        'FISCAL_YEAR_CLOSED',
+      );
+    }
+    return null;
   }
 
   /**

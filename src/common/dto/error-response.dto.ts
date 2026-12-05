@@ -59,4 +59,11 @@ export class ErrorResponseDto {
     type: 'REQUIRED' | 'FORMAT' | 'BUSINESS';
     message: string;
   }[];
+
+  @ApiPropertyOptional({
+    description:
+      'Datos estructurados adicionales de la regla incumplida (p. ej. missingKeys en ACCOUNTING_MAPPING_MISSING).',
+    example: { missingKeys: ['CASH'] },
+  })
+  details?: Record<string, unknown>;
 }

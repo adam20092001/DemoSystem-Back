@@ -1,4 +1,9 @@
-import { AccountType, RoleName } from '@prisma/client';
+import {
+  AccountCashFlowCategory,
+  AccountStatementSection,
+  AccountType,
+  RoleName,
+} from '@prisma/client';
 
 export interface CreateAccountInput {
   code: string;
@@ -8,6 +13,9 @@ export interface CreateAccountInput {
   parentId?: string;
   /** Por defecto true (una cuenta nueva sin hijos nace postable). */
   isPostable?: boolean;
+  normalBalance?: 'DEBIT' | 'CREDIT';
+  statementSection?: AccountStatementSection;
+  cashFlowCategory?: AccountCashFlowCategory;
   requesterRole: RoleName;
   actorUserId: string;
   ipAddress?: string | null;

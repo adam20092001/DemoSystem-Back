@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from './helpers/accounting-history';
 import {
   AccountType,
   AccountingSystemKey,
@@ -195,7 +196,13 @@ describe('Supplier Payments — Fase A5.3 (e2e)', () => {
     const response = await request(app.getHttpServer())
       .post('/api/v1/chart-of-accounts')
       .set('Cookie', adminCookie)
-      .send({ code, name, type, isPostable: true });
+      .send({
+        statementSection: defaultSectionForType(String(type)),
+        code,
+        name,
+        type,
+        isPostable: true,
+      });
     if (response.status !== 201) {
       throw new Error(
         `No se pudo crear la cuenta fixture ${code}: ${JSON.stringify(response.body)}`,
@@ -213,7 +220,7 @@ describe('Supplier Payments — Fase A5.3 (e2e)', () => {
     const response = await request(app.getHttpServer())
       .patch(`/api/v1/chart-of-accounts/system-keys/${systemKey}`)
       .set('Cookie', adminCookie)
-      .send({ accountId });
+      .send({ reason: 'Fixture e2e R6', accountId });
     if (response.status !== 200) {
       throw new Error(
         `No se pudo activar el mapeo sintético ${systemKey}: ${JSON.stringify(response.body)}`,
@@ -806,7 +813,7 @@ describe('Supplier Payments — Fase A5.3 (e2e)', () => {
   // Rollback contable
   // ====================================================================
   describe('rollback ante error contable', () => {
-    it('falta la cuenta de sistema BANK: 500, no crea SupplierPayment ni asiento', async () => {
+    it('falta la cuenta de sistema BANK: 409 ACCOUNTING_MAPPING_MISSING, no crea SupplierPayment ni asiento', async () => {
       const invoice = await createConfirmedInvoice('33.00');
       const bankAccount = await prisma.account.findUniqueOrThrow({
         where: { systemKey: AccountingSystemKey.BANK },
@@ -825,7 +832,7 @@ describe('Supplier Payments — Fase A5.3 (e2e)', () => {
           allocations: [{ purchaseInvoiceId: invoice.id, amount: '33.00' }],
         });
 
-        expect(response.status).toBe(500);
+        expect(response.status).toBe(409);
         expect(await prisma.supplierPayment.count()).toBe(paymentsBefore);
         expect(await prisma.accountingEntry.count()).toBe(entriesBefore);
       } finally {

@@ -63,4 +63,14 @@ export class TrialBalanceQueryDto {
   @Type(() => Boolean)
   @IsBoolean()
   includeZeroBalances?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Excluye del movimiento del periodo los asientos de cierre anual.',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  excludeClosingEntries?: boolean;
 }

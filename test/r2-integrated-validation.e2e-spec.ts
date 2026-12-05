@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from './helpers/accounting-history';
 import {
   AccountType,
   AccountingSourceType,
@@ -89,7 +90,13 @@ describe('R2-FINAL — validación integral multi-almacén (e2e)', () => {
     const res = await http()
       .post('/api/v1/chart-of-accounts')
       .set('Cookie', adminCookie)
-      .send({ code, name: `Cuenta e2e R2F ${code}`, type, isPostable: true });
+      .send({
+        statementSection: defaultSectionForType(String(type)),
+        code,
+        name: `Cuenta e2e R2F ${code}`,
+        type,
+        isPostable: true,
+      });
     if (res.status !== 201) throw new Error(JSON.stringify(res.body));
     return (res.body as { id: string }).id;
   }
@@ -101,7 +108,7 @@ describe('R2-FINAL — validación integral multi-almacén (e2e)', () => {
     const res = await http()
       .patch(`/api/v1/chart-of-accounts/system-keys/${key}`)
       .set('Cookie', adminCookie)
-      .send({ accountId });
+      .send({ reason: 'Fixture e2e R6', accountId });
     if (res.status !== 200) throw new Error(JSON.stringify(res.body));
   }
 

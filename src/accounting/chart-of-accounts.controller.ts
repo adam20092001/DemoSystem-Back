@@ -28,6 +28,7 @@ import {
 import { AccountingSystemKey, RoleName } from '@prisma/client';
 import type { Request } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ACCOUNTING_MANAGE_ROLES } from './accounting-roles';
 import { Roles } from '../common/decorators/roles.decorator';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
 import { PaginatedResult } from '../common/types/paginated-result';
@@ -40,7 +41,10 @@ import {
 } from './dto/chart-account-response.dto';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { ListChartAccountsQueryDto } from './dto/list-chart-accounts-query.dto';
-import { ReassignSystemKeyDto } from './dto/reassign-system-key.dto';
+import {
+  ReassignSystemKeyDto,
+  UnassignSystemKeyDto,
+} from './dto/reassign-system-key.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
 import { AccountTreeNode } from './types/account-tree-node';
 import { SafeChartAccount } from './types/safe-chart-account';
@@ -50,7 +54,7 @@ const READ_ROLES = [
   RoleName.MANAGEMENT,
   RoleName.ACCOUNTANT,
 ] as const;
-const MUTATE_ROLES = [RoleName.ADMIN] as const;
+const MUTATE_ROLES = ACCOUNTING_MANAGE_ROLES;
 
 /**
  * Plan de cuentas jerárquico PCGE (Fase A1 — A1.2). Recurso NUEVO y
@@ -70,6 +74,17 @@ export class ChartOfAccountsController {
   constructor(
     private readonly chartOfAccountsService: ChartOfAccountsService,
   ) {}
+
+  @ApiOperation({
+    summary: 'Estado de las 18 claves de asignación del motor contable',
+    description:
+      'Lista cada clave con su cuenta asignada, el evento que la usa, tipos compatibles, si es obligatoria y si es central.',
+  })
+  @Roles(...READ_ROLES)
+  @Get('system-keys')
+  listSystemKeys(@CurrentUser() actor: AuthenticatedUser): Promise<unknown> {
+    return this.chartOfAccountsService.listSystemKeys(actor.role);
+  }
 
   @ApiOperation({
     summary: 'Listar el plan de cuentas (paginado, con filtros)',
@@ -135,6 +150,9 @@ export class ChartOfAccountsController {
       type: dto.type,
       parentId: dto.parentId,
       isPostable: dto.isPostable,
+      normalBalance: dto.normalBalance,
+      statementSection: dto.statementSection,
+      cashFlowCategory: dto.cashFlowCategory,
       requesterRole: actor.role,
       actorUserId: actor.id,
       ipAddress: request.ip ?? null,
@@ -170,6 +188,10 @@ export class ChartOfAccountsController {
       parentId: dto.parentId,
       type: dto.type,
       isPostable: dto.isPostable,
+      normalBalance: dto.normalBalance,
+      statementSection: dto.statementSection,
+      cashFlowCategory: dto.cashFlowCategory,
+      reason: dto.reason,
       requesterRole: actor.role,
       actorUserId: actor.id,
       ipAddress: request.ip ?? null,
@@ -249,10 +271,36 @@ export class ChartOfAccountsController {
     @Body() dto: ReassignSystemKeyDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() request: Request,
-  ): Promise<SafeChartAccount> {
+  ): Promise<unknown> {
     return this.chartOfAccountsService.reassignSystemKey({
       systemKey,
       targetAccountId: dto.accountId,
+      reason: dto.reason,
+      requesterRole: actor.role,
+      actorUserId: actor.id,
+      ipAddress: request.ip ?? null,
+    });
+  }
+
+  @ApiOperation({
+    summary: 'Desasignar una clave del motor (motivo obligatorio)',
+    description:
+      'Las claves centrales solo las puede desasignar ADMIN. Sin titular, los eventos que la usan responden 409 ACCOUNTING_MAPPING_MISSING.',
+  })
+  @ApiParam({ name: 'systemKey', enum: AccountingSystemKey })
+  @Roles(...MUTATE_ROLES)
+  @Post('system-keys/:systemKey/unassign')
+  @HttpCode(HttpStatus.OK)
+  unassignSystemKey(
+    @Param('systemKey', new ParseEnumPipe(AccountingSystemKey))
+    systemKey: AccountingSystemKey,
+    @Body() dto: UnassignSystemKeyDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() request: Request,
+  ): Promise<unknown> {
+    return this.chartOfAccountsService.unassignSystemKey({
+      systemKey,
+      reason: dto.reason,
       requesterRole: actor.role,
       actorUserId: actor.id,
       ipAddress: request.ip ?? null,

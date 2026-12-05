@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from './helpers/accounting-history';
 import {
   AccountStatus,
   AccountType,
@@ -167,7 +168,13 @@ describe('Manual Journal Entries — Fase A4 (e2e)', () => {
     const response = await request(app.getHttpServer())
       .post('/api/v1/chart-of-accounts')
       .set('Cookie', adminCookie)
-      .send({ code, name, type: AccountType.ASSET, isPostable: true });
+      .send({
+        statementSection: defaultSectionForType(String(AccountType.ASSET)),
+        code,
+        name,
+        type: AccountType.ASSET,
+        isPostable: true,
+      });
     if (response.status !== 201) {
       throw new Error(
         `No se pudo crear la cuenta fixture ${code}: ${JSON.stringify(response.body)}`,
@@ -723,10 +730,11 @@ describe('Manual Journal Entries — Fase A4 (e2e)', () => {
       const period = createPeriod.body as SafePeriodBody;
       createdPeriodIds.push(period.id);
 
-      const close = await request(app.getHttpServer())
-        .post(`/api/v1/accounting/periods/${period.id}/close`)
-        .set('Cookie', adminCookie);
-      expect(close.status).toBe(200);
+      // R6: fixture de estado (el flujo de cierre mensual se prueba aparte).
+      await prisma.accountingPeriod.update({
+        where: { id: period.id },
+        data: { status: 'CLOSED', closedAt: new Date() },
+      });
 
       const draft = await createBalancedDraft({
         accountingDate: '2097-07-15',

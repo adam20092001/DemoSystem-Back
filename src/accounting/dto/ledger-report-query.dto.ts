@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsUUID,
@@ -33,6 +34,26 @@ export class LedgerReportQueryDto {
   @IsNotEmpty()
   @IsDateOnly()
   accountingDateTo!: string;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Consolida el subárbol: el saldo de una cuenta agrupadora es la suma de sus descendientes postables (sin doble conteo, porque una agrupadora nunca recibe movimientos).',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  consolidated?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Excluye de los movimientos los asientos de cierre anual y sus reversiones.',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  excludeClosingEntries?: boolean;
 
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()

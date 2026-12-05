@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from './accounting-history';
 import {
   AccountType,
   AccountingSystemKey,
@@ -219,6 +220,7 @@ export async function createR5Context(tag: string): Promise<R5Context> {
     type: AccountType,
   ): Promise<string> => {
     const res = await api('post', '/chart-of-accounts', adminCookie, {
+      statementSection: defaultSectionForType(String(type)),
       code,
       name: `Cuenta e2e R5 ${code}`,
       type,
@@ -232,6 +234,7 @@ export async function createR5Context(tag: string): Promise<R5Context> {
   ): Promise<void> => {
     ok(
       await api('patch', `/chart-of-accounts/system-keys/${key}`, adminCookie, {
+        reason: 'Fixture e2e R6',
         accountId,
       }),
       200,

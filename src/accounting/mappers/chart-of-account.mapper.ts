@@ -14,6 +14,12 @@ export const CHART_ACCOUNT_SAFE_SELECT = {
   level: true,
   isPostable: true,
   status: true,
+  normalBalance: true,
+  statementSection: true,
+  cashFlowCategory: true,
+  origin: true,
+  catalogVersion: true,
+  legacyCode: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.AccountSelect;
@@ -33,7 +39,13 @@ export function toSafeChartAccount(row: ChartAccountSafeRow): SafeChartAccount {
     level: row.level,
     isPostable: row.isPostable,
     status: row.status,
-    normalBalance: accountNormalBalance(row.type),
+    // R6: naturaleza explícita; el fallback solo cubre filas sin backfill.
+    normalBalance: row.normalBalance ?? accountNormalBalance(row.type),
+    statementSection: row.statementSection,
+    cashFlowCategory: row.cashFlowCategory,
+    origin: row.origin,
+    catalogVersion: row.catalogVersion,
+    legacyCode: row.legacyCode,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

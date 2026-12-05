@@ -1,5 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  AccountCashFlowCategory,
+  AccountOrigin,
+  AccountStatementSection,
   AccountStatus,
   AccountType,
   AccountingSystemKey,
@@ -40,9 +43,33 @@ export class ChartAccountResponseDto {
 
   @ApiProperty({
     enum: ['DEBIT', 'CREDIT'],
-    description: 'Derivado de `type`, nunca persistido.',
+    description:
+      'Naturaleza contable explícita (R6). Una cuenta correctora puede tener naturaleza contraria a la habitual de su tipo.',
   })
   normalBalance!: 'DEBIT' | 'CREDIT';
+
+  @ApiProperty({
+    enum: AccountStatementSection,
+    nullable: true,
+    description: 'Sección del estado financiero; null = sin clasificar.',
+  })
+  statementSection!: AccountStatementSection | null;
+
+  @ApiProperty({ enum: AccountCashFlowCategory, nullable: true })
+  cashFlowCategory!: AccountCashFlowCategory | null;
+
+  @ApiProperty({ enum: AccountOrigin })
+  origin!: AccountOrigin;
+
+  @ApiProperty({ nullable: true, type: String })
+  catalogVersion!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'Código anterior tras una adecuación de códigos legados.',
+  })
+  legacyCode!: string | null;
 
   @ApiProperty()
   createdAt!: Date;

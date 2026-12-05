@@ -610,20 +610,49 @@ export class AccountingReportsService {
   ): Promise<FullLedgerComputation> {
     const accountRow = await client.account.findUnique({
       where: { id: query.accountId },
-      select: { id: true, code: true, name: true, type: true, status: true },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        type: true,
+        status: true,
+        normalBalance: true,
+      },
     });
     if (accountRow === null) {
       throw new NotFoundException('Cuenta contable no encontrada');
     }
-    const normalBalance = accountNormalBalance(accountRow.type);
-    const account: LedgerAccountInfo = { ...accountRow, normalBalance };
+    // R6: naturaleza persistida (una correctora puede ser contraria a su tipo).
+    const normalBalance =
+      accountRow.normalBalance ?? accountNormalBalance(accountRow.type);
+    const { normalBalance: _persisted, ...accountBase } = accountRow;
+    void _persisted;
+    const account: LedgerAccountInfo = { ...accountBase, normalBalance };
+
+    // R6: consolidado = la cuenta y todos sus descendientes. Una cuenta
+    // agrupadora nunca es postable, así que no hay doble conteo.
+    let accountIds: string[] = [query.accountId];
+    if (query.consolidated === true) {
+      const rows = await client.$queryRaw<{ id: string }[]>(Prisma.sql`
+        WITH RECURSIVE subtree AS (
+          SELECT id FROM chart_of_accounts WHERE id = ${query.accountId}::uuid
+          UNION ALL
+          SELECT c.id FROM chart_of_accounts c JOIN subtree s ON c.parent_id = s.id
+        )
+        SELECT id FROM subtree`);
+      accountIds = rows.map((r) => r.id);
+    }
+    const closingFilter: Prisma.AccountingEntryWhereInput =
+      query.excludeClosingEntries === true
+        ? { entryKind: { notIn: ['CLOSING_RESULT', 'CLOSING_TRANSFER'] } }
+        : {};
 
     const fromDate = toPrismaDate(query.accountingDateFrom);
     const toDate = toPrismaDate(query.accountingDateTo);
 
     const openingAgg = await client.accountingEntryLine.aggregate({
       where: {
-        accountId: query.accountId,
+        accountId: { in: accountIds },
         entry: { accountingDate: { lt: fromDate } },
       },
       _sum: { debitAmount: true, creditAmount: true },
@@ -636,8 +665,11 @@ export class AccountingReportsService {
 
     const periodLines = await client.accountingEntryLine.findMany({
       where: {
-        accountId: query.accountId,
-        entry: { accountingDate: { gte: fromDate, lte: toDate } },
+        accountId: { in: accountIds },
+        entry: {
+          accountingDate: { gte: fromDate, lte: toDate },
+          ...closingFilter,
+        },
       },
       select: LEDGER_LINE_SELECT,
       orderBy: [
@@ -731,7 +763,16 @@ export class AccountingReportsService {
               by: ['accountId'],
               where: {
                 ...accountFilter,
-                entry: { accountingDate: { gte: fromDate, lte: toDate } },
+                entry: {
+                  accountingDate: { gte: fromDate, lte: toDate },
+                  ...(query.excludeClosingEntries === true
+                    ? {
+                        entryKind: {
+                          notIn: ['CLOSING_RESULT', 'CLOSING_TRANSFER'],
+                        },
+                      }
+                    : {}),
+                },
               },
               _sum: { debitAmount: true, creditAmount: true },
             }),

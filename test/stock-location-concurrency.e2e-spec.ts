@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from './helpers/accounting-history';
 import {
   AccountType,
   AccountingSystemKey,
@@ -408,6 +409,7 @@ describe('R2-ACT — concurrencia real HTTP/Prisma (e2e)', () => {
         .post('/api/v1/chart-of-accounts')
         .set('Cookie', adminCookie)
         .send({
+          statementSection: defaultSectionForType(String(type)),
           code: `CC${k}${short}`,
           name: `Cuenta sintética CC ${systemKey}`,
           type,
@@ -421,7 +423,7 @@ describe('R2-ACT — concurrencia real HTTP/Prisma (e2e)', () => {
       const mapped = await request(app.getHttpServer())
         .patch(`/api/v1/chart-of-accounts/system-keys/${systemKey}`)
         .set('Cookie', adminCookie)
-        .send({ accountId });
+        .send({ reason: 'Fixture e2e R6', accountId });
       if (mapped.status !== 200) {
         throw new Error(`Mapeo fixture: ${JSON.stringify(mapped.body)}`);
       }

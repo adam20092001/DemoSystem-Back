@@ -464,31 +464,43 @@ async function seedFiscalSeries(): Promise<void> {
 }
 
 /**
- * Cuentas de sistema del plan de cuentas básico (Fase 8, Bloque A). Mismo
- * criterio que seedGenericCustomer(): systemKey/code/name/type son
- * invariantes de dominio, no configuración editable, así que el `update`
- * restaura los valores canónicos aprobados en cada reejecución (nunca
- * `update: {}`). Sin AccountingEntry/AccountingEntryLine aquí: este seed
- * jamás crea historial financiero, solo el plan de cuentas fijo.
+ * Cuentas de sistema del plan de cuentas básico (Fase 8, Bloque A). R6: el
+ * seed solo CREA las cuentas ausentes (instalación nueva); nunca restaura ni
+ * sobrescribe código, nombre, tipo ni asignación de una cuenta existente,
+ * porque la empresa puede haberlas adecuado (códigos legados) o desasignado
+ * a propósito. Sin AccountingEntry/AccountingEntryLine aquí: este seed jamás
+ * crea historial financiero.
  */
 async function seedAccounts(): Promise<void> {
+  let created = 0;
   for (const account of SEED_ACCOUNTS) {
-    await prisma.account.upsert({
-      where: { systemKey: account.systemKey },
-      update: {
-        code: account.code,
-        name: account.name,
-        type: account.type,
+    const existing = await prisma.account.findFirst({
+      where: {
+        OR: [
+          { systemKey: account.systemKey },
+          { code: account.code },
+          { legacyCode: account.code },
+        ],
       },
-      create: {
+      select: { id: true },
+    });
+    if (existing !== null) {
+      continue;
+    }
+    await prisma.account.create({
+      data: {
         systemKey: account.systemKey,
         code: account.code,
         name: account.name,
         type: account.type,
+        origin: 'LEGACY_SYSTEM',
       },
     });
+    created += 1;
   }
-  console.log(`Cuentas contables verificadas: ${SEED_ACCOUNTS.length}`);
+  console.log(
+    `Cuentas contables verificadas: ${SEED_ACCOUNTS.length} (creadas: ${created})`,
+  );
 }
 
 /**
@@ -529,9 +541,7 @@ async function seedPaymentMethods(): Promise<void> {
       },
     });
   }
-  console.log(
-    `Métodos de pago verificados: ${SEED_PAYMENT_METHODS.length}`,
-  );
+  console.log(`Métodos de pago verificados: ${SEED_PAYMENT_METHODS.length}`);
 }
 
 /**

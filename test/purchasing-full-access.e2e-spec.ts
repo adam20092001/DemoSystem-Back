@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { defaultSectionForType } from './helpers/accounting-history';
 import {
   AccountType,
   AccountingSystemKey,
@@ -121,6 +122,7 @@ describe('R3 — PURCHASING: Compras e Importaciones completas (e2e)', () => {
     type: AccountType,
   ): Promise<string> {
     const res = await api('post', '/chart-of-accounts', adminCookie, {
+      statementSection: defaultSectionForType(String(type)),
       code,
       name: `Cuenta e2e R3 ${code}`,
       type,
@@ -135,6 +137,7 @@ describe('R3 — PURCHASING: Compras e Importaciones completas (e2e)', () => {
   ): Promise<void> {
     mustOk(
       await api('patch', `/chart-of-accounts/system-keys/${key}`, adminCookie, {
+        reason: 'Fixture e2e R6',
         accountId,
       }),
       200,

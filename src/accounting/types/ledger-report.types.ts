@@ -9,6 +9,10 @@ export interface LedgerReportQuery {
   accountId: string;
   accountingDateFrom: string;
   accountingDateTo: string;
+  /** R6: incluye las cuentas descendientes (cuenta agrupadora) sin doble conteo. */
+  consolidated?: boolean;
+  /** R6: excluye los asientos de cierre anual (y sus reversiones) de los movimientos. */
+  excludeClosingEntries?: boolean;
   page?: number;
   limit?: number;
 }
