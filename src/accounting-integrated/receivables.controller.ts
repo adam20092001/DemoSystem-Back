@@ -10,7 +10,12 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCookieAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { RoleName } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
@@ -231,7 +236,15 @@ export class ReceivablesController {
     return this.service.setDueDate(id, dto, actorOf(user, req));
   }
 
-  @ApiOperation({ summary: 'Antigüedad de la deuda por vencimiento' })
+  @ApiOperation({
+    summary: 'Antigüedad de la deuda a una fecha de corte',
+    description:
+      'Saldo histórico de cada venta al cierre de `asOf` (inclusivo, America/Lima; hoy por defecto). ' +
+      'Las ventas sin vencimiento pactado van al tramo NO_DUE_DATE con dueDate y daysPastDue en null. ' +
+      'El vencimiento usado es el vigente (no se guarda su historial).',
+  })
+  @ApiQuery({ name: 'asOf', required: false, example: '2026-11-30' })
+  @ApiQuery({ name: 'customerId', required: false })
   @Roles(...READ)
   @Get('aging')
   aging(
@@ -242,7 +255,14 @@ export class ReceivablesController {
     return this.service.aging({ customerId, asOf }, user.role, user);
   }
 
-  @ApiOperation({ summary: 'Estado de cuenta de un cliente' })
+  @ApiOperation({
+    summary: 'Estado de cuenta de un cliente',
+    description:
+      'Intervalo inclusivo en America/Lima: openingBalance + movimientos = closingBalance al cierre de `to` (hoy por defecto). ' +
+      'advanceBalance son los anticipos disponibles al cierre de `to`.',
+  })
+  @ApiQuery({ name: 'from', required: false, example: '2026-11-01' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-11-30' })
   @Roles(...READ)
   @Get('customers/:customerId/statement')
   statement(

@@ -16,7 +16,12 @@ import {
 import { AccountingEngine } from '../accounting/accounting.engine';
 import { AuditAction } from '../audit/audit-action.enum';
 import { AuditService } from '../audit/audit.service';
-import { isValidDateOnly } from '../common/date/business-date';
+import {
+  businessToday,
+  endOfBusinessDayExclusiveUtc,
+  isValidDateOnly,
+  startOfBusinessDayUtc,
+} from '../common/date/business-date';
 import { PrismaService } from '../database/prisma.service';
 import { StockMovementEngine } from '../inventory/stock-movement.engine';
 import { InventoryValuationEngine } from '../inventory-valuation/inventory-valuation.engine';
@@ -24,7 +29,7 @@ import { resolveInventoryAccountId } from './inventory-account';
 import { PaymentEngine } from '../payments/payment.engine';
 import {
   assertCanOperateSale,
-  saleReadScopeWhere,
+  receivableReportScopeWhere,
 } from '../sales/sale-access.policy';
 import {
   assertRole,
@@ -37,6 +42,12 @@ import {
   todayLima,
   ZERO,
 } from './common';
+import {
+  AGING_BUCKETS,
+  agingFor,
+  dueDateFromTerms,
+  optionalDateParam,
+} from './receivable-history';
 import type { Actor } from './valuation-admin.service';
 
 const SELLING_ROLES: readonly RoleName[] = [
@@ -1261,30 +1272,28 @@ export class ReceivablesService {
     );
     if (sale.status !== 'ACTIVE')
       throw businessConflict('La venta no está vigente', 'SALE_NOT_ACTIVE');
-    let due: Date;
+    const saleDate = businessToday(sale.confirmedAt);
+    let dueDate: string;
     let days: number | null = null;
     if (input.dueDate !== undefined) {
       if (!isValidDateOnly(input.dueDate))
         throw new BadRequestException('Fecha de vencimiento inválida');
-      due = new Date(`${input.dueDate}T00:00:00.000Z`);
+      dueDate = input.dueDate;
     } else if (
       input.paymentTermsDays !== undefined &&
       input.paymentTermsDays >= 0
     ) {
       days = input.paymentTermsDays;
-      due = new Date(sale.confirmedAt.getTime() + days * 86400000);
-      due = new Date(`${due.toISOString().slice(0, 10)}T00:00:00.000Z`);
+      dueDate = dueDateFromTerms(sale.confirmedAt, days);
     } else
       throw new BadRequestException(
         'Indique fecha de vencimiento o plazo en días',
       );
-    if (
-      due <
-      new Date(`${sale.confirmedAt.toISOString().slice(0, 10)}T00:00:00.000Z`)
-    )
+    if (dueDate < saleDate)
       throw new BadRequestException(
         'El vencimiento no puede ser anterior a la venta',
       );
+    const due = new Date(`${dueDate}T00:00:00.000Z`);
     await this.prisma.sale.update({
       where: { id: saleId },
       data: { dueDate: due, paymentTermsDays: days },
@@ -1297,6 +1306,14 @@ export class ReceivablesService {
   }
 
   // ------------------------------------------------------------------ antigüedad, estado de cuenta, conciliación
+  /**
+   * Antigüedad a una fecha de corte INCLUSIVA (todo el día en America/Lima). El
+   * saldo se reconstruye con los hechos registrados: total de la venta menos los
+   * Payment vigentes al corte (cobros, anticipos aplicados y créditos por
+   * ajustes/devoluciones son todos Payment: no se restan dos veces). Nunca usa
+   * Sale.status/balanceDue, que describen solo el estado actual.
+   * El vencimiento es el vigente: el sistema no guarda su historial.
+   */
   async aging(
     query: { customerId?: string; asOf?: string },
     role: RoleName,
@@ -1307,78 +1324,80 @@ export class ReceivablesService {
       READ_ROLES,
       'consultar la antigüedad de cuentas por cobrar',
     );
-    const scope = saleReadScopeWhere({ id: user.id, role });
+    const asOf = optionalDateParam(query.asOf, 'asOf') ?? todayLima();
+    const scope = receivableReportScopeWhere({ id: user.id, role });
     if (scope === null) return { rows: [], totals: {} };
-    const asOf = query.asOf ?? todayLima();
-    const sales = await this.prisma.sale.findMany({
-      where: {
-        ...scope,
-        status: 'ACTIVE',
-        balanceDue: { gt: 0 },
-        ...(query.customerId ? { customerId: query.customerId } : {}),
-      },
-      select: {
-        id: true,
-        number: true,
-        customerId: true,
-        customerName: true,
-        confirmedAt: true,
-        dueDate: true,
-        balanceDue: true,
-        total: true,
-      },
-      orderBy: { confirmedAt: 'asc' },
-    });
-    const buckets = [
-      'NOT_DUE',
-      'D1_30',
-      'D31_60',
-      'D61_90',
-      'D90_PLUS',
-    ] as const;
-    const totals: Record<string, Prisma.Decimal> = Object.fromEntries(
-      buckets.map((b) => [b, ZERO]),
+    const end = endOfBusinessDayExclusiveUtc(asOf);
+    const sales = await this.prisma.$transaction(
+      (tx) =>
+        tx.sale.findMany({
+          where: {
+            ...scope,
+            ...(query.customerId ? { customerId: query.customerId } : {}),
+            confirmedAt: { lt: end },
+            OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }],
+          },
+          select: {
+            id: true,
+            number: true,
+            customerId: true,
+            customerName: true,
+            dueDate: true,
+            total: true,
+            payments: {
+              where: {
+                paidAt: { lt: end },
+                OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }],
+              },
+              select: { amount: true },
+            },
+          },
+          orderBy: [{ confirmedAt: 'asc' }, { id: 'asc' }],
+        }),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
-    const day = (d: Date): number => Math.floor(d.getTime() / 86400000);
-    const asOfDay = day(new Date(`${asOf}T00:00:00.000Z`));
-    const rows = sales.map((s) => {
-      const due = s.dueDate ?? s.confirmedAt;
-      const days = asOfDay - day(due);
-      const bucket =
-        days <= 0
-          ? 'NOT_DUE'
-          : days <= 30
-            ? 'D1_30'
-            : days <= 60
-              ? 'D31_60'
-              : days <= 90
-                ? 'D61_90'
-                : 'D90_PLUS';
-      totals[bucket] = totals[bucket].plus(s.balanceDue);
-      return {
+    const totals: Record<string, Prisma.Decimal> = Object.fromEntries(
+      AGING_BUCKETS.map((b) => [b, ZERO]),
+    );
+    const rows: Record<string, unknown>[] = [];
+    let total = ZERO;
+    for (const s of sales) {
+      const balance = s.payments.reduce(
+        (rest, p) => rest.minus(p.amount),
+        s.total,
+      );
+      if (balance.lessThanOrEqualTo(0)) continue;
+      const dueDate = s.dueDate?.toISOString().slice(0, 10) ?? null;
+      const { bucket, daysPastDue } = agingFor(asOf, dueDate);
+      totals[bucket] = totals[bucket].plus(balance);
+      total = total.plus(balance);
+      rows.push({
         saleId: s.id,
         number: s.number,
         customerId: s.customerId,
         customer: s.customerName,
-        dueDate: due.toISOString().slice(0, 10),
-        hasDefinedDueDate: s.dueDate !== null,
-        daysPastDue: Math.max(days, 0),
+        dueDate,
+        hasDefinedDueDate: dueDate !== null,
+        daysPastDue,
         bucket,
-        balanceDue: s.balanceDue.toFixed(2),
-      };
-    });
+        balanceDue: balance.toFixed(2),
+      });
+    }
     return {
       asOf,
       rows,
       totals: Object.fromEntries(
         Object.entries(totals).map(([k, v]) => [k, v.toFixed(2)]),
       ),
-      total: Object.values(totals)
-        .reduce((a, b) => a.plus(b), ZERO)
-        .toFixed(2),
+      total: total.toFixed(2),
     };
   }
 
+  /**
+   * Estado de cuenta del intervalo [from, to] (días de Lima, inclusivos):
+   * saldo inicial + movimientos del intervalo = saldo final al cierre de `to`.
+   * Los anticipos disponibles también son los de `to`.
+   */
   async customerStatement(
     customerId: string,
     query: { from?: string; to?: string },
@@ -1386,18 +1405,58 @@ export class ReceivablesService {
     user: { id: string },
   ): Promise<Record<string, unknown>> {
     assertRole(role, READ_ROLES, 'consultar el estado de cuenta del cliente');
-    const scope = saleReadScopeWhere({ id: user.id, role });
+    const from = optionalDateParam(query.from, 'from');
+    const to = optionalDateParam(query.to, 'to') ?? todayLima();
+    if (from !== undefined && from > to)
+      throw new BadRequestException('from no puede ser posterior a to');
+    const scope = receivableReportScopeWhere({ id: user.id, role });
     if (scope === null) throw new NotFoundException('Cliente no encontrado');
-    const customer = await this.prisma.customer.findUnique({
-      where: { id: customerId },
-      select: { id: true, name: true },
-    });
-    if (customer === null) throw new NotFoundException('Cliente no encontrado');
-    const sales = await this.prisma.sale.findMany({
-      where: { ...scope, customerId },
-      include: { payments: true },
-      orderBy: { confirmedAt: 'asc' },
-    });
+    const start = from === undefined ? null : startOfBusinessDayUtc(from);
+    const end = endOfBusinessDayExclusiveUtc(to);
+
+    const { customer, sales, advances } = await this.prisma.$transaction(
+      async (tx) => {
+        const customer = await tx.customer.findUnique({
+          where: { id: customerId },
+          select: { id: true, name: true },
+        });
+        if (customer === null)
+          throw new NotFoundException('Cliente no encontrado');
+        const sales = await tx.sale.findMany({
+          where: { ...scope, customerId, confirmedAt: { lt: end } },
+          include: {
+            payments: { orderBy: [{ paidAt: 'asc' }, { id: 'asc' }] },
+          },
+          orderBy: [{ confirmedAt: 'asc' }, { id: 'asc' }],
+        });
+        const advances = await tx.customerAdvance.findMany({
+          where: {
+            customerId,
+            status: { not: 'DRAFT' },
+            receivedAt: { lte: new Date(`${to}T00:00:00.000Z`) },
+            OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }],
+            ...(role === RoleName.SELLER ? { createdByUserId: user.id } : {}),
+          },
+          select: {
+            amount: true,
+            payments: {
+              where: {
+                paidAt: { lt: end },
+                OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }],
+              },
+              select: { amount: true },
+            },
+            refunds: {
+              where: { refundedAt: { lte: new Date(`${to}T00:00:00.000Z`) } },
+              select: { amount: true },
+            },
+          },
+        });
+        return { customer, sales, advances };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+
     type Ev = {
       at: Date;
       kind: string;
@@ -1445,20 +1504,18 @@ export class ReceivablesService {
         });
     }
     events.sort((a, b) => a.at.getTime() - b.at.getTime());
-    const from = query.from ? new Date(`${query.from}T00:00:00.000Z`) : null;
-    const to = query.to ? new Date(`${query.to}T23:59:59.999Z`) : null;
     let running = ZERO;
     let opening = ZERO;
     const lines: Record<string, unknown>[] = [];
     for (const e of events) {
+      if (e.at >= end) break;
       running = running.plus(e.debit).minus(e.credit);
-      if (from !== null && e.at < from) {
+      if (start !== null && e.at < start) {
         opening = running;
         continue;
       }
-      if (to !== null && e.at > to) continue;
       lines.push({
-        date: e.at.toISOString().slice(0, 10),
+        date: businessToday(e.at),
         kind: e.kind,
         reference: e.ref,
         debit: e.debit.toFixed(2),
@@ -1466,24 +1523,22 @@ export class ReceivablesService {
         balance: running.toFixed(2),
       });
     }
-    const advances = await this.prisma.customerAdvance.findMany({
-      where: {
-        customerId,
-        status: 'CONFIRMED',
-        ...(role === RoleName.SELLER ? { createdByUserId: user.id } : {}),
-      },
-    });
-    let advBalance = ZERO;
-    for (const a of advances)
-      advBalance = advBalance.plus(
-        await this.advanceBalance(this.prisma, a.id, a.amount),
-      );
+    const advanceBalance = advances.reduce(
+      (sum, a) =>
+        [...a.payments, ...a.refunds].reduce(
+          (rest, m) => rest.minus(m.amount),
+          sum.plus(a.amount),
+        ),
+      ZERO,
+    );
     return {
       customer,
+      from: from ?? null,
+      to,
       openingBalance: opening.toFixed(2),
       lines,
       closingBalance: running.toFixed(2),
-      advanceBalance: advBalance.toFixed(2),
+      advanceBalance: advanceBalance.toFixed(2),
     };
   }
 

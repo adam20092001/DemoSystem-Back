@@ -25,6 +25,8 @@ Cuentas (`BANK`/`CASH`/`PETTY_CASH`/`SELLER_FUND`), libro unificado (vista sobre
 Cobros: `PaymentEngine` resuelve la cuenta financiera (explícita > fondo del cobrador con `receivesCollections` > por defecto del método > cuentas de sistema `CASH`/`BANK`). `POST /sales/:id/payments` acepta `financialAccountId`, `originalAmount`, `originalCurrencyCode`, `exchangeRate` (el `amount` debe ser el equivalente funcional exacto).
 
 ## Cuentas por cobrar — `receivables`
+> `aging`, `customers/:id/statement`, `due-date` y la importación de extractos cambiaron después de R7: ver `bugfix-receivables-and-imports-api.md`.
+
 `advances` (alta, `apply`, `refund`, `cancel`), `adjustments` (borrador → `confirm`/`cancel`; documento interno, **no** nota de crédito electrónica; 409 con comprobante aceptado), `PATCH sales/:id/due-date`, `aging`, `customers/:id/statement`, `reconciliation`. Los anticipos exigen `advanceTaxMode`; con `TAX_ON_RECEIPT` exigen `fiscalVoucherReference` (R7 no emite comprobantes) y no pueden devolverse. La aplicación y su anulación pasan por `PaymentEngine` (métodos de sistema `ADVANCE_APPLICATION`, `SALES_ADJUSTMENT_CREDIT`).
 
 ## Cuentas por pagar y gastos — `payables`

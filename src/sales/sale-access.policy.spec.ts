@@ -6,6 +6,7 @@ import {
   assertCanReadSale,
   canOperateSale,
   canReadSale,
+  receivableReportScopeWhere,
   resolveSaleReadScope,
   SALE_NOT_FOUND_MESSAGE,
   SaleAccessRequester,
@@ -218,5 +219,30 @@ describe('sale-access.policy', () => {
       expect(canReadSale(seller, OTHER_SELLER_ID)).toBe(false);
       expect(canOperateSale(seller, OTHER_SELLER_ID)).toBe(false);
     });
+  });
+});
+
+describe('receivableReportScopeWhere (BUG-05)', () => {
+  const accountant = requester(ADMIN_ID, RoleName.ACCOUNTANT);
+
+  it('ADMIN, MANAGEMENT y ACCOUNTANT leen todo', () => {
+    for (const who of [admin, management, accountant])
+      expect(receivableReportScopeWhere(who)).toEqual({});
+  });
+
+  it('SELLER solo sus ventas; WAREHOUSE y PURCHASING sin acceso', () => {
+    expect(receivableReportScopeWhere(seller)).toEqual({
+      sellerId: SELLER_ID,
+    });
+    expect(receivableReportScopeWhere(warehouse)).toBeNull();
+    expect(
+      receivableReportScopeWhere(requester(ADMIN_ID, RoleName.PURCHASING)),
+    ).toBeNull();
+  });
+
+  it('no amplía la lectura general ni la operación del contador', () => {
+    expect(saleReadScopeWhere(accountant)).toBeNull();
+    expect(canReadSale(accountant, SELLER_ID)).toBe(false);
+    expect(canOperateSale(accountant, SELLER_ID)).toBe(false);
   });
 });

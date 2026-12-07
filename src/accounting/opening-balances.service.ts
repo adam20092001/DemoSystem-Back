@@ -8,13 +8,14 @@ import {
   FieldBadRequestException,
   FieldValidationException,
 } from '../common/errors/error-contract';
+import { describeCellValue, readMoneyCell } from '../common/excel/money-cell';
 import { PrismaService } from '../database/prisma.service';
 import { AccountingEngine } from './accounting.engine';
 import {
   ACCOUNTING_IMPORT_BATCH_TTL_MS,
   ImportRowError,
   parseAccountingXlsx,
-  parseMoneyCell,
+  ParsedImportRow,
   sha256Hex,
 } from './accounting-import.utils';
 import { AccountingBusinessConflictException } from './accounting-errors';
@@ -25,6 +26,11 @@ import {
 
 const HEADERS = ['Código de cuenta', 'Debe', 'Haber'] as const;
 const ZERO = new Prisma.Decimal(0);
+/**
+ * Versión del lector de importes. Un lote generado con otra versión (o sin
+ * ella) no puede confirmarse: pudo interpretar `1,50` como `150.00`.
+ */
+export const OPENING_PARSER_VERSION = 2;
 const RESULT_TYPES: readonly AccountType[] = [
   AccountType.REVENUE,
   AccountType.CONTRA_REVENUE,
@@ -77,14 +83,21 @@ export class OpeningBalancesService {
     const sheet = workbook.addWorksheet('Saldos iniciales');
     sheet.columns = HEADERS.map((h) => ({ header: h, key: h, width: 24 }));
     sheet.getRow(1).font = { bold: true };
+    sheet.getColumn(HEADERS[0]).numFmt = '@';
+    sheet.getColumn(HEADERS[1]).numFmt = '0.00';
+    sheet.getColumn(HEADERS[2]).numFmt = '0.00';
     const help = workbook.addWorksheet('Instrucciones');
     [
       'Una fila por cuenta postable. Use el código vigente del plan de cuentas.',
-      'Importe en Debe o en Haber (nunca ambos). Hasta 2 decimales.',
+      'Importe en Debe o en Haber (nunca ambos). Deje vacía o en 0 la otra columna.',
+      'Escriba los importes como celdas numéricas. Se lee el valor guardado en la celda, no su formato visual.',
+      'Si un importe va como texto, use solo dígitos y punto decimal: 1500.50. No se admiten comas, separadores de miles, espacios ni símbolos de moneda (1,50 y 1,500.00 se rechazan).',
+      'Máximo 2 decimales (no se redondea), sin negativos, hasta 999999999999.99.',
+      'No se admiten fórmulas, errores de Excel (#N/A, #REF!), fechas ni valores lógicos.',
       'El total Debe debe ser igual al total Haber.',
       'Por defecto solo cuentas de balance (activo, pasivo, patrimonio). Las cuentas de resultado solo se admiten si declara arranque a mitad de año.',
       'La fecha del asiento es el día anterior al inicio del libro.',
-      'No use fórmulas: solo valores.',
+      'Si una fila tiene errores, el archivo completo no puede confirmarse.',
     ].forEach((line) => help.addRow([line]));
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
@@ -106,7 +119,9 @@ export class OpeningBalancesService {
       });
     }
     const openingDate = addDays(input.ledgerStartDate, -1);
-    const parsed = await parseAccountingXlsx(input.file, HEADERS);
+    const parsed = await parseAccountingXlsx(input.file, HEADERS, {
+      keepRawValues: true,
+    });
     const errors: ImportRowError[] = [];
 
     await this.assertNoActiveOpening(this.prisma);
@@ -133,11 +148,34 @@ export class OpeningBalancesService {
 
     for (const parsedRow of parsed) {
       const code = parsedRow.cells[HEADERS[0]].toUpperCase();
-      const push = (field: string, errCode: string, message: string): void => {
-        errors.push({ row: parsedRow.row, field, code: errCode, message });
+      const push = (
+        field: string,
+        errCode: string,
+        message: string,
+        detail?: { cell: string; received: string },
+      ): void => {
+        errors.push({
+          row: parsedRow.row,
+          field,
+          code: errCode,
+          message,
+          ...detail,
+        });
+      };
+      // Importes primero: se informan aunque la cuenta también tenga error.
+      const debit = this.readAmount(parsedRow, HEADERS[1], push);
+      const credit = this.readAmount(parsedRow, HEADERS[2], push);
+      const codeDetail = {
+        cell: parsedRow.addresses[HEADERS[0]],
+        received: code,
       };
       if (code === '') {
-        push('Código de cuenta', 'REQUIRED', 'Falta el código de cuenta');
+        push(
+          'Código de cuenta',
+          'REQUIRED',
+          `Celda ${codeDetail.cell}: falta el código de cuenta`,
+          codeDetail,
+        );
         continue;
       }
       const account = byCode.get(code);
@@ -146,6 +184,7 @@ export class OpeningBalancesService {
           'Código de cuenta',
           'ACCOUNT_NOT_FOUND',
           `La cuenta ${code} no existe`,
+          codeDetail,
         );
         continue;
       }
@@ -154,6 +193,7 @@ export class OpeningBalancesService {
           'Código de cuenta',
           'DUPLICATE_ACCOUNT',
           `La cuenta ${code} está repetida`,
+          codeDetail,
         );
         continue;
       }
@@ -163,6 +203,7 @@ export class OpeningBalancesService {
           'Código de cuenta',
           'ACCOUNT_NOT_POSTABLE',
           `La cuenta ${code} debe estar activa y ser postable`,
+          codeDetail,
         );
         continue;
       }
@@ -171,34 +212,24 @@ export class OpeningBalancesService {
           'Código de cuenta',
           'RESULT_ACCOUNT_NOT_ALLOWED',
           `La cuenta de resultado ${code} solo se admite declarando arranque a mitad de año`,
+          codeDetail,
         );
         continue;
       }
-      const debit = parseMoneyCell(parsedRow.cells[HEADERS[1]]);
-      const credit = parseMoneyCell(parsedRow.cells[HEADERS[2]]);
-      if (debit === null) {
-        push(
-          'Debe',
-          'INVALID_AMOUNT',
-          'Importe inválido (hasta 2 decimales, sin signo)',
-        );
+      if (debit === null || credit === null) {
         continue;
       }
-      if (credit === null) {
-        push(
-          'Haber',
-          'INVALID_AMOUNT',
-          'Importe inválido (hasta 2 decimales, sin signo)',
-        );
-        continue;
-      }
-      const d = new Prisma.Decimal(debit);
-      const c = new Prisma.Decimal(credit);
+      const d = debit;
+      const c = credit;
       if ((d.isZero() && c.isZero()) || (!d.isZero() && !c.isZero())) {
         push(
           'Debe',
           'ONE_SIDE_REQUIRED',
           'Cada fila debe tener importe en Debe o en Haber, no en ambos ni en ninguno',
+          {
+            cell: parsedRow.addresses[HEADERS[1]],
+            received: parsedRow.cells[HEADERS[1]],
+          },
         );
         continue;
       }
@@ -248,6 +279,7 @@ export class OpeningBalancesService {
             openingDate,
             totalDebit: totalDebit.toFixed(2),
             totalCredit: totalCredit.toFixed(2),
+            parserVersion: OPENING_PARSER_VERSION,
           },
           userId: input.actorUserId,
           expiresAt,
@@ -299,6 +331,14 @@ export class OpeningBalancesService {
         });
         throw new AccountingBusinessConflictException(
           'El lote expiró; vuelva a generar la vista previa.',
+          'IMPORT_BATCH_EXPIRED',
+        );
+      }
+      const version = (batch.summary as { parserVersion?: number } | null)
+        ?.parserVersion;
+      if (version !== OPENING_PARSER_VERSION) {
+        throw new AccountingBusinessConflictException(
+          'La vista previa se generó con una versión anterior del lector de importes; vuelva a generarla.',
           'IMPORT_BATCH_EXPIRED',
         );
       }
@@ -528,6 +568,30 @@ export class OpeningBalancesService {
   }
 
   // ------------------------------------------------------------------
+
+  /** Importe de una celda; null (y error informado) si no es válido. */
+  private readAmount(
+    row: ParsedImportRow,
+    header: (typeof HEADERS)[number],
+    push: (
+      field: string,
+      code: string,
+      message: string,
+      detail: { cell: string; received: string },
+    ) => void,
+  ): Prisma.Decimal | null {
+    const result = readMoneyCell(row.raw[header]);
+    if (result.kind === 'EMPTY') return ZERO;
+    if (result.kind === 'AMOUNT') return result.amount;
+    const cell = row.addresses[header];
+    push(
+      header,
+      result.code,
+      `Celda ${cell} (${header}), valor "${describeCellValue(row.raw[header])}": ${result.reason}`,
+      { cell, received: result.received },
+    );
+    return null;
+  }
 
   private async findActiveOpening(
     client: Pick<Prisma.TransactionClient, 'accountingEntry'>,
