@@ -96,6 +96,12 @@ const ALLOWED_METADATA_KEYS_BY_ACTION: Readonly<
   [AuditAction.BANK_STATEMENT_MATCHED]: [...R7_AUDIT_KEYS],
   [AuditAction.BANK_STATEMENT_UNMATCHED]: [...R7_AUDIT_KEYS],
   [AuditAction.BANK_STATEMENT_LINE_IGNORED]: [...R7_AUDIT_KEYS],
+  [AuditAction.SALE_DUE_DATE_CHANGED]: [
+    'saleNumber',
+    'previousDueDate',
+    'dueDate',
+    'paymentTermsDays',
+  ],
   [AuditAction.CUSTOMER_ADVANCE_CREATED]: [...R7_AUDIT_KEYS],
   [AuditAction.CUSTOMER_ADVANCE_APPLIED]: [...R7_AUDIT_KEYS],
   [AuditAction.CUSTOMER_ADVANCE_REFUNDED]: [...R7_AUDIT_KEYS],

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import {
   addCalendarDays,
   businessToday,
@@ -57,6 +58,22 @@ export function agingFor(
             ? 'D61_90'
             : 'D90_PLUS';
   return { bucket, daysPastDue: Math.max(days, 0) };
+}
+
+/** Venta que existía y no estaba anulada antes de `end` (inicio del día siguiente al corte). */
+export function saleActiveAt(end: Date): Prisma.SaleWhereInput {
+  return {
+    confirmedAt: { lt: end },
+    OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }],
+  };
+}
+
+/** Cobro, anticipo aplicado o crédito por ajuste vigente antes de `end`. */
+export function paymentActiveAt(end: Date): Prisma.PaymentWhereInput {
+  return {
+    paidAt: { lt: end },
+    OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }],
+  };
 }
 
 /** Vencimiento = día de venta en Lima + plazo (nunca el día UTC). */

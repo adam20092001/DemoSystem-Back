@@ -45,6 +45,8 @@ import type { Actor } from './valuation-admin.service';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SELLING = [RoleName.ADMIN, RoleName.ACCOUNTANT, RoleName.SELLER];
+/** Operaciones sobre una venta (matriz de R7): sin ACCOUNTANT. */
+const SALE_OPERATION = [RoleName.ADMIN, RoleName.SELLER];
 const READ = [...R7_ACCOUNTING_READ, RoleName.SELLER];
 
 class AdvanceDto {
@@ -138,7 +140,7 @@ export class ReceivablesController {
     summary:
       'Aplicar un anticipo a una venta (vía PaymentEngine, sin mover tesorería)',
   })
-  @Roles(...SELLING)
+  @Roles(...SALE_OPERATION)
   @Post('advances/:id/apply')
   apply(
     @Param('id', ParseUUIDPipe) id: string,
@@ -186,7 +188,7 @@ export class ReceivablesController {
   }
 
   @ApiOperation({ summary: 'Crear un ajuste comercial interno (borrador)' })
-  @Roles(...SELLING)
+  @Roles(...SALE_OPERATION)
   @Post('adjustments')
   createAdjustment(
     @Body() dto: AdjustmentDto,
@@ -225,7 +227,7 @@ export class ReceivablesController {
   @ApiOperation({
     summary: 'Definir vencimiento / plazo de una venta a crédito',
   })
-  @Roles(...SELLING)
+  @Roles(...SALE_OPERATION)
   @Patch('sales/:saleId/due-date')
   dueDate(
     @Param('saleId', ParseUUIDPipe) id: string,

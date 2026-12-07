@@ -14,8 +14,10 @@ import {
   dec,
   R7_ACCOUNTING_READ,
   R7_ACCOUNTING_WRITE,
+  todayLima,
   ZERO,
 } from './common';
+import { optionalDateParam } from './receivable-history';
 import type { Actor } from './valuation-admin.service';
 
 export const EXCEPTION_CATEGORIES = [
@@ -38,10 +40,14 @@ export class ControlsService {
     private readonly audit: AuditService,
   ) {}
 
-  async summary(role: RoleName): Promise<Record<string, unknown>> {
+  async summary(
+    role: RoleName,
+    asOfParam?: string,
+  ): Promise<Record<string, unknown>> {
     assertRole(role, R7_ACCOUNTING_READ, 'consultar las conciliaciones');
+    const asOf = optionalDateParam(asOfParam, 'asOf') ?? todayLima();
     const controls = await this.prisma.$transaction(
-      (tx) => computeControls(tx),
+      (tx) => computeControls(tx, asOf),
       { isolationLevel: 'RepeatableRead' },
     );
     const exceptions = await this.prisma.controlException.findMany({
@@ -53,6 +59,7 @@ export class ControlsService {
     });
     return {
       generatedAt: new Date().toISOString(),
+      asOf,
       materialityAmount: (settings?.materialityAmount ?? ZERO).toFixed(2),
       controls: controls.map((c) => ({
         ...c,
@@ -93,11 +100,16 @@ export class ControlsService {
         'El motivo debe detallar el origen de la diferencia (mínimo 30 caracteres)',
         'EXCEPTION_REASON_TOO_SHORT',
       );
-    if (!/^\d{4}(-\d{2})?$/.test(input.periodKey))
+    if (!/^\d{4}(-(0[1-9]|1[0-2]))?$/.test(input.periodKey))
       throw new BadRequestException('Periodo inválido (AAAA o AAAA-MM)');
     return this.prisma.$transaction(async (tx) => {
-      const controls = await computeControls(tx);
+      const controls = await computeControls(tx, periodCutoff(input.periodKey));
       const current = controls.find((c) => c.control === input.control);
+      if (current?.status === 'INSUFFICIENT_HISTORY')
+        throw businessConflict(
+          current.note as string,
+          'CONTROL_HISTORY_INSUFFICIENT',
+        );
       if (current === undefined || current.difference === null)
         throw businessConflict(
           'El control no está configurado',
@@ -160,12 +172,20 @@ export class ControlsService {
   }
 }
 
+/** Último día del periodo `AAAA-MM` o del ejercicio `AAAA`. */
+export function periodCutoff(periodKey: string): string {
+  const [year, month = '12'] = periodKey.split('-');
+  return new Date(Date.UTC(Number(year), Number(month), 0))
+    .toISOString()
+    .slice(0, 10);
+}
+
 /** Evaluación para el checklist de cierre: devuelve controles con diferencia y si están justificados. */
 export async function controlFindings(
   client: Prisma.TransactionClient,
   periodKey: string,
+  controls: ControlResult[],
 ): Promise<{ result: ControlResult; excepted: boolean; material: boolean }[]> {
-  const controls = await computeControls(client);
   const settings = await client.accountingSettings.findUnique({
     where: { id: 'singleton' },
   });
@@ -207,12 +227,22 @@ export async function r7ChecklistItems(
 ): Promise<{ blockers: R7ChecklistItem[]; warnings: R7ChecklistItem[] }> {
   const blockers: R7ChecklistItem[] = [];
   const warnings: R7ChecklistItem[] = [];
-  for (const f of await controlFindings(client, key)) {
+  const asOf = periodCutoff(key);
+  const controls = await computeControls(client, asOf);
+  const unknown = controls.filter((c) => c.status === 'INSUFFICIENT_HISTORY');
+  if (unknown.length > 0)
+    warnings.push({
+      code: 'CONTROL_HISTORY_INSUFFICIENT',
+      message: `Conciliaciones no evaluadas. ${unknown[0].note}.`,
+      details: { controls: unknown.map((c) => c.control), asOf },
+    });
+  for (const f of await controlFindings(client, key, controls)) {
     const item = {
       code: `CONTROL_DIFFERENCE_${f.result.control}`,
       message: `Conciliación «${f.result.label}»: diferencia de ${f.result.difference}${f.excepted ? ' (con excepción justificada)' : ''}.`,
       details: {
         control: f.result.control,
+        asOf,
         difference: f.result.difference,
         material: f.material,
         excepted: f.excepted,

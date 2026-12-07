@@ -10,7 +10,12 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCookieAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { ExpenseNature, RoleName } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
@@ -307,14 +312,22 @@ export class PayablesController {
     return this.service.cancelPurchaseAdjustment(id, dto.reason, actorOf(u, r));
   }
 
-  @ApiOperation({ summary: 'Estado de cuenta de un proveedor' })
+  @ApiOperation({
+    summary: 'Estado de cuenta de un proveedor',
+    description:
+      'Intervalo inclusivo por fecha contable, en moneda funcional: openingBalance + movimientos = closingBalance al cierre de `to` (hoy por defecto). Los anticipos se informan al cierre de `to`.',
+  })
+  @ApiQuery({ name: 'from', required: false, example: '2026-11-01' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-11-30' })
   @Roles(...R7_PURCHASING_READ)
   @Get('suppliers/:id/statement')
   statement(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() u: AuthenticatedUser,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ): Promise<unknown> {
-    return this.service.supplierStatement(id, u.role);
+    return this.service.supplierStatement(id, { from, to }, u.role);
   }
 
   @ApiOperation({
