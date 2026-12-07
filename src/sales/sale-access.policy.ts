@@ -71,6 +71,20 @@ export function saleReadScopeWhere(
 }
 
 /**
+ * Alcance de los reportes de cuentas por cobrar (antigüedad y estado de cuenta
+ * del cliente): además de la regla general de lectura, ACCOUNTANT consulta
+ * todas las ventas (BUG-05). Es exclusivo de esos dos reportes: no amplía la
+ * lectura de ventas en otros módulos ni ningún permiso de operación.
+ */
+export function receivableReportScopeWhere(
+  requester: SaleAccessRequester,
+): Prisma.SaleWhereInput | null {
+  return requester.role === RoleName.ACCOUNTANT
+    ? {}
+    : saleReadScopeWhere(requester);
+}
+
+/**
  * Combina el alcance obligatorio con los filtros solicitados mediante AND:
  * ningún filtro del cliente (p. ej. otro `sellerId`, o su omisión) puede
  * ampliar el alcance. Un `sellerId` ajeno pedido por un SELLER produce una

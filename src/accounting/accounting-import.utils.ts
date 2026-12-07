@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import { FieldValidationException } from '../common/errors/error-contract';
+import { describeCellValue } from '../common/excel/money-cell';
 
 /** Límites de seguridad de los archivos de importación contable (R6). */
 export const ACCOUNTING_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
@@ -13,12 +14,18 @@ export interface ImportRowError {
   field: string;
   code: string;
   message: string;
+  /** Referencia de la celda (p. ej. B4) y valor recibido, cuando aplica. */
+  cell?: string;
+  received?: string;
 }
 
 export interface ParsedImportRow {
   /** Número de fila en la hoja (1 = encabezado). */
   row: number;
   cells: Record<string, string>;
+  /** Solo con `keepRawValues`: valor tipado y referencia de cada celda. */
+  raw: Record<string, ExcelJS.CellValue>;
+  addresses: Record<string, string>;
 }
 
 export function sha256Hex(buffer: Buffer): string {
@@ -66,10 +73,15 @@ function cellText(cell: ExcelJS.Cell): string {
  * Lee la primera hoja de un .xlsx y exige los encabezados esperados (en
  * orden, sin distinguir mayúsculas). Valida la firma real del archivo (ZIP
  * OOXML), tamaño y cantidad de filas; rechaza fórmulas.
+ *
+ * Con `keepRawValues`, las filas de datos conservan el valor tipado de cada
+ * celda y NO se rechaza el archivo completo por una fórmula: el llamador
+ * debe validar cada celda (incluidas fórmulas y errores) e informarla.
  */
 export async function parseAccountingXlsx(
   buffer: Buffer,
   expectedHeaders: readonly string[],
+  options: { keepRawValues?: boolean } = {},
 ): Promise<ParsedImportRow[]> {
   if (buffer.length === 0) {
     throw new BadRequestException('El archivo está vacío');
@@ -126,30 +138,27 @@ export async function parseAccountingXlsx(
   for (let r = 2; r <= sheet.rowCount; r += 1) {
     const row = sheet.getRow(r);
     const cells: Record<string, string> = {};
+    const raw: Record<string, ExcelJS.CellValue> = {};
+    const addresses: Record<string, string> = {};
     let any = false;
     expectedHeaders.forEach((header, i) => {
-      const text = cellText(row.getCell(i + 1));
+      const cell = row.getCell(i + 1);
+      let text: string;
+      if (options.keepRawValues) {
+        raw[header] = cell.value;
+        addresses[header] = cell.address;
+        text = describeCellValue(cell.value).trim();
+      } else {
+        text = cellText(cell);
+      }
       cells[header] = text;
       if (text !== '') {
         any = true;
       }
     });
     if (any) {
-      rows.push({ row: r, cells });
+      rows.push({ row: r, cells, raw, addresses });
     }
   }
   return rows;
-}
-
-/** Decimal de hasta 2 posiciones; null si no es válido. */
-export function parseMoneyCell(text: string): string | null {
-  const t = text.replace(/\s/g, '').replace(/,/g, '');
-  if (t === '') {
-    return '0.00';
-  }
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) {
-    return null;
-  }
-  const [intPart, frac = ''] = t.split('.');
-  return `${intPart}.${frac.padEnd(2, '0')}`;
 }
