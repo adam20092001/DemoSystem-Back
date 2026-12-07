@@ -13,7 +13,10 @@ import {
 import { AccountingEngine } from '../accounting/accounting.engine';
 import { AuditAction } from '../audit/audit-action.enum';
 import { AuditService } from '../audit/audit.service';
-import { isValidDateOnly } from '../common/date/business-date';
+import {
+  endOfBusinessDayExclusiveUtc,
+  isValidDateOnly,
+} from '../common/date/business-date';
 import { PrismaService } from '../database/prisma.service';
 import { SupplierPaymentsService } from '../supplier-payments/supplier-payments.service';
 import {
@@ -28,6 +31,7 @@ import {
   todayLima,
   ZERO,
 } from './common';
+import { optionalDateParam } from './receivable-history';
 import type { Actor } from './valuation-admin.service';
 
 /**
@@ -997,8 +1001,18 @@ export class PayablesService {
   }
 
   // ------------------------------------------------------------------ estado de cuenta y conciliación
+  /**
+   * Estado de cuenta del proveedor en moneda funcional (valor en libros) para el
+   * intervalo [from, to] por FECHA CONTABLE: saldo inicial + movimientos = saldo
+   * final al cierre de `to`. Cada documento se toma de su asiento y, si fue
+   * anulado, de su reversión. Los anticipos aplicados, ajustes y devoluciones
+   * regularizadas son SupplierPayment (se cuentan una sola vez); cada pago rebaja
+   * el valor en libros aplicado, nunca el desembolso al tipo de cambio del día, y
+   * la revaluación cambiaria entra y sale en las fechas de sus asientos.
+   */
   async supplierStatement(
     supplierId: string,
+    query: { from?: string; to?: string },
     role: RoleName,
   ): Promise<Record<string, unknown>> {
     assertRole(
@@ -1006,94 +1020,245 @@ export class PayablesService {
       R7_PURCHASING_READ,
       'consultar el estado de cuenta del proveedor',
     );
-    const supplier = await this.prisma.supplier.findUnique({
-      where: { id: supplierId },
-      select: { id: true, legalName: true },
-    });
-    if (supplier === null)
-      throw new NotFoundException('Proveedor no encontrado');
-    const invoices = await this.prisma.purchaseInvoice.findMany({
-      where: { supplierId, status: { in: ['CONFIRMED', 'CANCELLED'] } },
+    const from = optionalDateParam(query.from, 'from');
+    const to = optionalDateParam(query.to, 'to') ?? todayLima();
+    if (from !== undefined && from > to)
+      throw new BadRequestException('from no puede ser posterior a to');
+
+    const entry = {
       select: {
-        id: true,
-        documentSeries: true,
-        documentNumber: true,
-        issueDate: true,
-        totalAmount: true,
-        currencyCode: true,
-        status: true,
-        updatedAt: true,
+        accountingDate: true,
+        postedAt: true,
+        reversedByEntry: { select: { accountingDate: true, postedAt: true } },
       },
-    });
-    const payments = await this.prisma.supplierPayment.findMany({
-      where: { supplierId },
-      select: {
-        id: true,
-        paymentDate: true,
-        baseAmount: true,
-        status: true,
-        paymentMethodCode: true,
-        reference: true,
-        supplierAdvanceId: true,
-        purchaseAdjustmentId: true,
-        cancelledAt: true,
+    } as const;
+    const data = await this.prisma.$transaction(
+      async (tx) => {
+        const supplier = await tx.supplier.findUnique({
+          where: { id: supplierId },
+          select: { id: true, legalName: true },
+        });
+        if (supplier === null)
+          throw new NotFoundException('Proveedor no encontrado');
+        const invoices = await tx.purchaseInvoice.findMany({
+          where: { supplierId, postedEntryId: { not: null } },
+          select: {
+            id: true,
+            documentSeries: true,
+            documentNumber: true,
+            issueDate: true,
+            totalAmount: true,
+            currencyCode: true,
+            postedEntry: entry,
+          },
+        });
+        const payments = await tx.supplierPayment.findMany({
+          where: { supplierId },
+          select: {
+            amount: true,
+            paymentMethodCode: true,
+            reference: true,
+            supplierAdvanceId: true,
+            purchaseAdjustmentId: true,
+            purchaseReturnId: true,
+            postedEntry: entry,
+            allocations: {
+              select: { carryingBaseAmount: true, fxDifferenceAmount: true },
+            },
+          },
+        });
+        const revalued = await tx.fxRevaluationLine.findMany({
+          where: {
+            itemKind: 'SUPPLIER_INVOICE',
+            itemId: { in: invoices.map((i) => i.id) },
+          },
+          select: { runId: true, itemId: true, difference: true },
+        });
+        const revaluationEntries = await tx.accountingEntry.findMany({
+          where: {
+            sourceType: AccountingSourceType.FX_REVALUATION,
+            eventType: 'ORIGINAL',
+            sourceId: { in: revalued.map((l) => l.runId) },
+          },
+          select: { sourceId: true, ...entry.select },
+        });
+        const advances = await tx.supplierAdvance.findMany({
+          where: {
+            supplierId,
+            status: { not: 'DRAFT' },
+            paidAt: { lte: new Date(`${to}T00:00:00.000Z`) },
+          },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            refunds: {
+              where: { refundedAt: { lte: new Date(`${to}T00:00:00.000Z`) } },
+              select: { amount: true },
+            },
+          },
+        });
+        return {
+          supplier,
+          invoices,
+          payments,
+          revalued,
+          revaluationEntries,
+          advances,
+        };
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+
     type Ev = {
+      date: string;
       at: Date;
       kind: string;
       ref: string;
       debit: Prisma.Decimal;
       credit: Prisma.Decimal;
+      extra?: Record<string, string>;
     };
-    const ev: Ev[] = [];
-    for (const i of invoices)
-      ev.push({
-        at: i.issueDate,
-        kind: 'FACTURA',
-        ref: `${i.documentSeries ?? ''}-${i.documentNumber} (${i.currencyCode})`,
-        debit: ZERO,
-        credit: i.totalAmount,
+    const events: Ev[] = [];
+    const iso = (d: Date): string => d.toISOString().slice(0, 10);
+    const push = (
+      source: { accountingDate: Date; postedAt: Date },
+      kind: string,
+      ref: string,
+      debit: Prisma.Decimal,
+      credit: Prisma.Decimal,
+      extra?: Record<string, string>,
+    ): void => {
+      events.push({
+        date: iso(source.accountingDate),
+        at: source.postedAt,
+        kind,
+        ref,
+        debit,
+        credit,
+        extra,
       });
-    for (const p of payments) {
+    };
+    const labels = new Map<string, string>();
+    for (const i of data.invoices) {
+      const ref = `${i.documentSeries ?? ''}-${i.documentNumber} (${i.currencyCode})`;
+      labels.set(i.id, ref);
+      const posted = i.postedEntry as NonNullable<typeof i.postedEntry>;
+      const extra = { issueDate: iso(i.issueDate) };
+      push(posted, 'FACTURA', ref, ZERO, i.totalAmount, extra);
+      if (posted.reversedByEntry)
+        push(
+          posted.reversedByEntry,
+          'ANULACIÓN DE FACTURA',
+          ref,
+          i.totalAmount,
+          ZERO,
+          extra,
+        );
+    }
+    for (const p of data.payments) {
       const kind = p.supplierAdvanceId
         ? 'ANTICIPO APLICADO'
-        : p.purchaseAdjustmentId
-          ? 'AJUSTE DE COMPRA'
-          : 'PAGO';
-      ev.push({
-        at: p.paymentDate,
-        kind,
-        ref: p.reference ?? p.paymentMethodCode,
-        debit: p.baseAmount,
-        credit: ZERO,
-      });
-      if (p.status === 'CANCELLED' && p.cancelledAt)
-        ev.push({
-          at: p.cancelledAt,
-          kind: 'ANULACIÓN DE PAGO',
-          ref: p.reference ?? p.paymentMethodCode,
-          debit: ZERO,
-          credit: p.baseAmount,
-        });
+        : p.purchaseReturnId
+          ? 'REGULARIZACIÓN DE DEVOLUCIÓN'
+          : p.purchaseAdjustmentId
+            ? 'AJUSTE DE COMPRA'
+            : 'PAGO';
+      const ref = p.reference ?? p.paymentMethodCode;
+      const carrying = p.allocations.reduce(
+        (sum, a) => sum.plus(a.carryingBaseAmount),
+        ZERO,
+      );
+      const fx = p.allocations.reduce(
+        (sum, a) => sum.plus(a.fxDifferenceAmount),
+        ZERO,
+      );
+      const extra = fx.isZero() ? undefined : { fxDifference: fx.toFixed(2) };
+      push(p.postedEntry, kind, ref, carrying, ZERO, extra);
+      if (p.postedEntry.reversedByEntry)
+        push(
+          p.postedEntry.reversedByEntry,
+          'ANULACIÓN DE PAGO',
+          ref,
+          ZERO,
+          carrying,
+          extra,
+        );
     }
-    ev.sort((a, b) => a.at.getTime() - b.at.getTime());
+    for (const run of data.revaluationEntries) {
+      for (const line of data.revalued) {
+        if (line.runId !== run.sourceId || line.difference.isZero()) continue;
+        const ref = labels.get(line.itemId) as string;
+        // La diferencia positiva aumenta la deuda; la reversión la deshace.
+        const up = line.difference.isPositive() ? line.difference : ZERO;
+        const down = line.difference.isNegative()
+          ? line.difference.neg()
+          : ZERO;
+        push(run, 'REVALUACIÓN CAMBIARIA', ref, down, up);
+        if (run.reversedByEntry)
+          push(run.reversedByEntry, 'REVERSIÓN DE REVALUACIÓN', ref, up, down);
+      }
+    }
+    events.sort(
+      (a, b) => a.date.localeCompare(b.date) || a.at.getTime() - b.at.getTime(),
+    );
+
     let running = ZERO;
-    const lines = ev.map((e) => {
+    let opening = ZERO;
+    const lines: Record<string, unknown>[] = [];
+    for (const e of events) {
+      if (e.date > to) break;
       running = running.plus(e.credit).minus(e.debit);
-      return {
-        date: e.at.toISOString().slice(0, 10),
+      if (from !== undefined && e.date < from) {
+        opening = running;
+        continue;
+      }
+      lines.push({
+        date: e.date,
         kind: e.kind,
         reference: e.ref,
         debit: e.debit.toFixed(2),
         credit: e.credit.toFixed(2),
         balance: running.toFixed(2),
+        ...e.extra,
+      });
+    }
+
+    const end = endOfBusinessDayExclusiveUtc(to);
+    const advances = data.advances.map((a) => {
+      const cancelled = a.cancelledAt !== null && a.cancelledAt < end;
+      const applied = data.payments.filter(
+        (p) =>
+          p.supplierAdvanceId === a.id &&
+          iso(p.postedEntry.accountingDate) <= to &&
+          !(
+            p.postedEntry.reversedByEntry &&
+            iso(p.postedEntry.reversedByEntry.accountingDate) <= to
+          ),
+      );
+      const balance = cancelled
+        ? ZERO
+        : [...applied, ...a.refunds].reduce(
+            (rest, m) => rest.minus(m.amount),
+            a.amount,
+          );
+      return {
+        id: a.id,
+        number: a.number,
+        status: cancelled ? 'CANCELLED' : 'CONFIRMED',
+        supplierId: a.supplierId,
+        supplier: data.supplier.legalName,
+        paidAt: iso(a.paidAt),
+        currencyCode: a.currencyCode,
+        amount: a.amount.toFixed(2),
+        exchangeRate: a.exchangeRate.toFixed(8),
+        balance: balance.toFixed(2),
       };
     });
-    const advances = await this.listSupplierAdvances({ supplierId }, role);
     return {
-      supplier,
+      supplier: data.supplier,
       baseCurrency: true,
+      from: from ?? null,
+      to,
+      openingBalance: opening.toFixed(2),
       lines,
       closingBalance: running.toFixed(2),
       advances,

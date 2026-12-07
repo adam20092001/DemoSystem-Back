@@ -26,6 +26,7 @@ Cobros: `PaymentEngine` resuelve la cuenta financiera (explícita > fondo del co
 
 ## Cuentas por cobrar — `receivables`
 > `aging`, `customers/:id/statement`, `due-date` y la importación de extractos cambiaron después de R7: ver `bugfix-receivables-and-imports-api.md`.
+> El estado de cuenta del proveedor, las conciliaciones y los permisos del contador cambiaron después: ver `bugfix-statement-controls-permissions-api.md`.
 
 `advances` (alta, `apply`, `refund`, `cancel`), `adjustments` (borrador → `confirm`/`cancel`; documento interno, **no** nota de crédito electrónica; 409 con comprobante aceptado), `PATCH sales/:id/due-date`, `aging`, `customers/:id/statement`, `reconciliation`. Los anticipos exigen `advanceTaxMode`; con `TAX_ON_RECEIPT` exigen `fiscalVoucherReference` (R7 no emite comprobantes) y no pueden devolverse. La aplicación y su anulación pasan por `PaymentEngine` (métodos de sistema `ADVANCE_APPLICATION`, `SALES_ADJUSTMENT_CREDIT`).
 
