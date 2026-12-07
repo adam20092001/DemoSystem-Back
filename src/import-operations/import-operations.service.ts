@@ -13,6 +13,7 @@ import {
   PurchaseReceiptStatus,
   RoleName,
 } from '@prisma/client';
+import { PURCHASE_INVOICE_LINE_ORDER } from '../purchase-invoices/mappers/purchase-invoice.mapper';
 import { AuditAction } from '../audit/audit-action.enum';
 import { AuditService } from '../audit/audit.service';
 import { businessToday } from '../common/date/business-date';
@@ -283,7 +284,7 @@ export class ImportOperationsService {
         quantity: true,
         product: { select: { sku: true } },
       },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      orderBy: PURCHASE_INVOICE_LINE_ORDER,
     });
     const lineIds = lines.map((line) => line.id);
     if (lineIds.length === 0) {

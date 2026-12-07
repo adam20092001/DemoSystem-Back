@@ -18,6 +18,7 @@ import {
   PurchasePurpose,
   RoleName,
 } from '@prisma/client';
+import { PURCHASE_INVOICE_LINE_ORDER } from '../purchase-invoices/mappers/purchase-invoice.mapper';
 import { AccountingEngine } from '../accounting/accounting.engine';
 import { buildPurchaseReceiptReclassificationDescription } from '../accounting/accounting-calculator';
 import { AuditAction } from '../audit/audit-action.enum';
@@ -217,6 +218,7 @@ export class PurchaseReceiptsService {
         id: true,
         lines: {
           select: { id: true, quantity: true, isReceiptEligible: true },
+          orderBy: PURCHASE_INVOICE_LINE_ORDER,
         },
       },
     });

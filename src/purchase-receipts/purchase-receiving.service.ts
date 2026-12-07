@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, PurchaseInvoiceStatus, RoleName } from '@prisma/client';
+import { PURCHASE_INVOICE_LINE_ORDER } from '../purchase-invoices/mappers/purchase-invoice.mapper';
 import { fromPrismaDate } from '../common/date/business-date';
 import { PaginatedResult } from '../common/types/paginated-result';
 import { PrismaService } from '../database/prisma.service';
@@ -190,7 +191,7 @@ export class PurchaseReceivingService {
         supplier: { select: { id: true, legalName: true, tradeName: true } },
         lines: {
           where: { isReceiptEligible: true },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          orderBy: PURCHASE_INVOICE_LINE_ORDER,
           select: {
             id: true,
             quantity: true,

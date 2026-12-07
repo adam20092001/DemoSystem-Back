@@ -16,6 +16,7 @@ import {
 } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { AccountingEngine } from '../accounting/accounting.engine';
+import { AccountingMappingMissingException } from '../accounting/accounting-errors';
 import { AuditAction } from '../audit/audit-action.enum';
 import { AuditService } from '../audit/audit.service';
 import { isValidDateOnly } from '../common/date/business-date';
@@ -580,6 +581,10 @@ export class TreasuryService {
         throw new BadRequestException(
           'Indique la cuenta contable de contrapartida',
         );
+      const counterpartAccountId =
+        input.type === 'BANK_INTEREST_INCOME'
+          ? await this.interestCounterpart(tx, input.counterpartAccountId)
+          : (input.counterpartAccountId ?? null);
       const number = await nextDocumentNumber(tx, 'TREASURY', 'TES');
       const row = await tx.treasuryTransaction.create({
         data: {
@@ -595,7 +600,7 @@ export class TreasuryService {
           counterBaseAmount: counterBase,
           recognition:
             input.type === 'OPENING_BALANCE' ? input.recognition : null,
-          counterpartAccountId: input.counterpartAccountId ?? null,
+          counterpartAccountId,
           description: input.description.trim().slice(0, 200),
           reference: input.reference ?? null,
           idempotencyKey: input.idempotencyKey ?? null,
@@ -634,6 +639,33 @@ export class TreasuryService {
       });
       return { id: row.id, number, replay: false };
     });
+  }
+
+  /**
+   * La contrapartida de un interés ganado es siempre la cuenta asignada a la
+   * clave BANK_INTEREST_INCOME: se guarda la misma que recibe el asiento.
+   */
+  private async interestCounterpart(
+    tx: Prisma.TransactionClient,
+    requested: string | undefined,
+  ): Promise<string> {
+    const account = await tx.account.findFirst({
+      where: {
+        systemKey: AccountingSystemKey.BANK_INTEREST_INCOME,
+        status: 'ACTIVE',
+        isPostable: true,
+      },
+      select: { id: true },
+    });
+    if (account === null)
+      throw new AccountingMappingMissingException([
+        AccountingSystemKey.BANK_INTEREST_INCOME,
+      ]);
+    if (requested !== undefined && requested !== account.id)
+      throw new BadRequestException(
+        'La contrapartida de un interés ganado es la cuenta asignada a BANK_INTEREST_INCOME: no envíe otra',
+      );
+    return account.id;
   }
 
   private async buildEntryLines(
