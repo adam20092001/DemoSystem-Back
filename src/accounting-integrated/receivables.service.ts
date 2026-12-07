@@ -47,12 +47,23 @@ import {
   agingFor,
   dueDateFromTerms,
   optionalDateParam,
+  paymentActiveAt,
+  saleActiveAt,
 } from './receivable-history';
 import type { Actor } from './valuation-admin.service';
 
 const SELLING_ROLES: readonly RoleName[] = [
   RoleName.ADMIN,
   RoleName.ACCOUNTANT,
+  RoleName.SELLER,
+];
+/**
+ * Matriz de R7 (§10): aplicar anticipos, crear ajustes comerciales y definir
+ * vencimientos opera sobre una venta; ACCOUNTANT no las tiene (confirma
+ * ajustes y lee).
+ */
+const SALE_OPERATION_ROLES: readonly RoleName[] = [
+  RoleName.ADMIN,
   RoleName.SELLER,
 ];
 const READ_ROLES: readonly RoleName[] = [
@@ -351,7 +362,7 @@ export class ReceivablesService {
     input: { saleId: string; amount: string },
     actor: Actor,
   ): Promise<Record<string, unknown>> {
-    assertRole(actor.role, SELLING_ROLES, 'aplicar anticipos');
+    assertRole(actor.role, SALE_OPERATION_ROLES, 'aplicar anticipos');
     const amount = dec(input.amount);
     if (amount.lessThanOrEqualTo(0))
       throw new BadRequestException('El importe debe ser positivo');
@@ -681,7 +692,11 @@ export class ReceivablesService {
     },
     actor: Actor,
   ): Promise<Record<string, unknown>> {
-    assertRole(actor.role, SELLING_ROLES, 'solicitar ajustes comerciales');
+    assertRole(
+      actor.role,
+      SALE_OPERATION_ROLES,
+      'solicitar ajustes comerciales',
+    );
     if (input.reason.trim().length < 10)
       throw new BadRequestException('Indique el motivo (mínimo 10 caracteres)');
     return this.prisma.$transaction(async (tx) => {
@@ -1259,50 +1274,74 @@ export class ReceivablesService {
     input: { dueDate?: string; paymentTermsDays?: number },
     actor: Actor,
   ): Promise<Record<string, unknown>> {
-    assertRole(actor.role, SELLING_ROLES, 'definir vencimientos');
-    const sale = await this.prisma.sale.findUnique({
-      where: { id: saleId },
-      select: { id: true, sellerId: true, confirmedAt: true, status: true },
-    });
-    if (sale === null) throw new NotFoundException(NOT_FOUND);
-    assertCanOperateSale(
-      { id: actor.id, role: actor.role },
-      sale.sellerId,
-      NOT_FOUND,
-    );
-    if (sale.status !== 'ACTIVE')
-      throw businessConflict('La venta no está vigente', 'SALE_NOT_ACTIVE');
-    const saleDate = businessToday(sale.confirmedAt);
-    let dueDate: string;
-    let days: number | null = null;
-    if (input.dueDate !== undefined) {
-      if (!isValidDateOnly(input.dueDate))
-        throw new BadRequestException('Fecha de vencimiento inválida');
-      dueDate = input.dueDate;
-    } else if (
-      input.paymentTermsDays !== undefined &&
-      input.paymentTermsDays >= 0
-    ) {
-      days = input.paymentTermsDays;
-      dueDate = dueDateFromTerms(sale.confirmedAt, days);
-    } else
-      throw new BadRequestException(
-        'Indique fecha de vencimiento o plazo en días',
+    assertRole(actor.role, SALE_OPERATION_ROLES, 'definir vencimientos');
+    return this.prisma.$transaction(async (tx) => {
+      // Lock de la venta: el valor anterior auditado es el realmente reemplazado.
+      await tx.$queryRaw(
+        Prisma.sql`SELECT id FROM sales WHERE id = ${saleId}::uuid FOR UPDATE`,
       );
-    if (dueDate < saleDate)
-      throw new BadRequestException(
-        'El vencimiento no puede ser anterior a la venta',
+      const sale = await tx.sale.findUnique({
+        where: { id: saleId },
+        select: {
+          number: true,
+          sellerId: true,
+          confirmedAt: true,
+          status: true,
+          dueDate: true,
+        },
+      });
+      if (sale === null) throw new NotFoundException(NOT_FOUND);
+      assertCanOperateSale(
+        { id: actor.id, role: actor.role },
+        sale.sellerId,
+        NOT_FOUND,
       );
-    const due = new Date(`${dueDate}T00:00:00.000Z`);
-    await this.prisma.sale.update({
-      where: { id: saleId },
-      data: { dueDate: due, paymentTermsDays: days },
+      if (sale.status !== 'ACTIVE')
+        throw businessConflict('La venta no está vigente', 'SALE_NOT_ACTIVE');
+      const saleDate = businessToday(sale.confirmedAt);
+      let dueDate: string;
+      let days: number | null = null;
+      if (input.dueDate !== undefined) {
+        if (!isValidDateOnly(input.dueDate))
+          throw new BadRequestException('Fecha de vencimiento inválida');
+        dueDate = input.dueDate;
+      } else if (
+        input.paymentTermsDays !== undefined &&
+        input.paymentTermsDays >= 0
+      ) {
+        days = input.paymentTermsDays;
+        dueDate = dueDateFromTerms(sale.confirmedAt, days);
+      } else
+        throw new BadRequestException(
+          'Indique fecha de vencimiento o plazo en días',
+        );
+      if (dueDate < saleDate)
+        throw new BadRequestException(
+          'El vencimiento no puede ser anterior a la venta',
+        );
+      const due = new Date(`${dueDate}T00:00:00.000Z`);
+      await tx.sale.update({
+        where: { id: saleId },
+        data: { dueDate: due, paymentTermsDays: days },
+      });
+      await this.audit.record({
+        userId: actor.id,
+        module: 'RECEIVABLES',
+        action: AuditAction.SALE_DUE_DATE_CHANGED,
+        entityType: 'Sale',
+        entityId: saleId,
+        description: `Vencimiento de la venta ${sale.number} definido`,
+        metadata: {
+          saleNumber: sale.number,
+          previousDueDate: sale.dueDate?.toISOString().slice(0, 10) ?? null,
+          dueDate,
+          paymentTermsDays: days,
+        },
+        ipAddress: actor.ip,
+        client: tx,
+      });
+      return { saleId, dueDate, paymentTermsDays: days };
     });
-    return {
-      saleId,
-      dueDate: due.toISOString().slice(0, 10),
-      paymentTermsDays: days,
-    };
   }
 
   // ------------------------------------------------------------------ antigüedad, estado de cuenta, conciliación
@@ -1334,8 +1373,7 @@ export class ReceivablesService {
           where: {
             ...scope,
             ...(query.customerId ? { customerId: query.customerId } : {}),
-            confirmedAt: { lt: end },
-            OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }],
+            ...saleActiveAt(end),
           },
           select: {
             id: true,
@@ -1345,10 +1383,7 @@ export class ReceivablesService {
             dueDate: true,
             total: true,
             payments: {
-              where: {
-                paidAt: { lt: end },
-                OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }],
-              },
+              where: paymentActiveAt(end),
               select: { amount: true },
             },
           },
@@ -1440,10 +1475,7 @@ export class ReceivablesService {
           select: {
             amount: true,
             payments: {
-              where: {
-                paidAt: { lt: end },
-                OR: [{ cancelledAt: null }, { cancelledAt: { gte: end } }],
-              },
+              where: paymentActiveAt(end),
               select: { amount: true },
             },
             refunds: {

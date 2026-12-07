@@ -9,7 +9,12 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCookieAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { DepreciationMethod, OpeningRecognition } from '@prisma/client';
 import {
   IsEnum,
@@ -324,11 +329,17 @@ export class ControlsController {
 
   @ApiOperation({
     summary: 'Seis conciliaciones entre auxiliares y Libro Mayor',
+    description:
+      'Auxiliar y mayor al cierre de `asOf` (fecha contable, inclusiva; hoy por defecto). Para un periodo, use su último día.',
   })
+  @ApiQuery({ name: 'asOf', required: false, example: '2026-11-30' })
   @Roles(...R7_ACCOUNTING_READ)
   @Get('summary')
-  summary(@CurrentUser() u: AuthenticatedUser): Promise<unknown> {
-    return this.service.summary(u.role);
+  summary(
+    @CurrentUser() u: AuthenticatedUser,
+    @Query('asOf') asOf?: string,
+  ): Promise<unknown> {
+    return this.service.summary(u.role, asOf);
   }
 
   @ApiOperation({
