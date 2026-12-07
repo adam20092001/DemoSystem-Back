@@ -5,6 +5,17 @@ import {
   SafePurchaseInvoiceLine,
 } from '../types/safe-purchase-invoice';
 
+/**
+ * Orden de las líneas de una factura: el de captura. Las líneas sin `position`
+ * (anteriores al campo) van por createdAt e id, como antes; una factura nunca
+ * mezcla ambas porque editar reemplaza todas sus líneas.
+ */
+export const PURCHASE_INVOICE_LINE_ORDER = [
+  { position: 'asc' },
+  { createdAt: 'asc' },
+  { id: 'asc' },
+] satisfies Prisma.PurchaseInvoiceLineOrderByWithRelationInput[];
+
 export const PURCHASE_INVOICE_LINE_SAFE_SELECT = {
   id: true,
   productId: true,
@@ -68,7 +79,7 @@ export const PURCHASE_INVOICE_SAFE_SELECT = {
   updatedAt: true,
   lines: {
     select: PURCHASE_INVOICE_LINE_SAFE_SELECT,
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    orderBy: PURCHASE_INVOICE_LINE_ORDER,
   },
 } satisfies Prisma.PurchaseInvoiceSelect;
 

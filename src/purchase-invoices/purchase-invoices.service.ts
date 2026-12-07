@@ -38,6 +38,7 @@ import { SettingsReader } from '../configuration/settings-reader.service';
 import {
   PURCHASE_INVOICE_SAFE_SELECT,
   toSafePurchaseInvoice,
+  PURCHASE_INVOICE_LINE_ORDER,
 } from './mappers/purchase-invoice.mapper';
 import {
   buildPurchaseRecognitionLines,
@@ -391,7 +392,10 @@ export class PurchaseInvoicesService {
           totalAmountOriginal: totals.original.totalAmount,
           createdByUserId: input.actorUserId,
           lines: {
-            create: lines.map((line) => this.toLineCreateData(line)),
+            create: lines.map((line, index) => ({
+              ...this.toLineCreateData(line),
+              position: index + 1,
+            })),
           },
         },
         select: PURCHASE_INVOICE_SAFE_SELECT,
@@ -719,9 +723,10 @@ export class PurchaseInvoicesService {
           where: { purchaseInvoiceId: locked.id },
         });
         await tx.purchaseInvoiceLine.createMany({
-          data: lines.map((line) => ({
+          data: lines.map((line, index) => ({
             purchaseInvoiceId: locked.id,
             ...this.toLineCreateData(line),
+            position: index + 1,
           })),
         });
       }
@@ -777,7 +782,10 @@ export class PurchaseInvoicesService {
 
       const invoice = await tx.purchaseInvoice.findUniqueOrThrow({
         where: { id: locked.id },
-        include: { lines: true, supplier: { select: { status: true } } },
+        include: {
+          lines: { orderBy: PURCHASE_INVOICE_LINE_ORDER },
+          supplier: { select: { status: true } },
+        },
       });
 
       if (invoice.supplier.status !== SupplierStatus.ACTIVE) {

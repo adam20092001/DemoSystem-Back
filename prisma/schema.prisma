@@ -1254,6 +1254,10 @@ model PurchaseInvoiceLine {
 
   isReceiptEligible Boolean? @map("is_receipt_eligible")
 
+  // Orden de captura (1, 2, 3...). NULL en las líneas creadas antes de existir
+  // el campo: esas conservan el orden anterior (createdAt, id).
+  position Int?
+
   // Fase A5.2b: recepciones físicas registradas contra esta línea. La
   // cantidad pendiente/parcial/completa se calcula SIEMPRE en tiempo de
   // lectura a partir de la suma de PurchaseReceiptLine de recepciones

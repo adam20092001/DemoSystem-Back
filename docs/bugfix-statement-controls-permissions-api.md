@@ -1,6 +1,6 @@
 # Estado de cuenta del proveedor, conciliaciones al corte y permisos del contador: cambios de API para el frontend
 
-Corrige BUG-03, BUG-04 y BUG-06. Rama backend: `fix/supplier-statement-close-controls-permissions`, apilada sobre `fix/receivables-asof-and-opening-amounts` (PR #65; ver también `bugfix-receivables-and-imports-api.md`). Sin migraciones. Rutas y métodos no cambian. Prefijo `/api/v1`.
+Corrige BUG-03, BUG-04 y BUG-06. Integrado en `main` con los PR #65 y #67 (ver también `bugfix-receivables-and-imports-api.md`). Sin migraciones. Rutas y métodos no cambian. Prefijo `/api/v1`.
 
 ## 1. Qué debe cambiar en el frontend
 
